@@ -18,7 +18,7 @@ beforeEach(() => {
   query.mockResolvedValue([{ id: 7, url: URL_A }]);
   get.mockResolvedValue({ id: 7, url: URL_A });
   executeScript.mockResolvedValue([]);
-  sendMessage.mockResolvedValue(detection);
+  sendMessage.mockResolvedValue({ detection, endpoints: [] });
   vi.stubGlobal("chrome", {
     tabs: { query, get, sendMessage },
     scripting: { executeScript },
@@ -33,6 +33,7 @@ it("injects into the top frame of the active tab and returns its detection", asy
   expect(await detectActiveTab()).toEqual({
     status: "success",
     detection,
+    endpoints: [],
     supported: false,
   });
   expect(query).toHaveBeenCalledWith({ active: true, lastFocusedWindow: true });
@@ -47,7 +48,10 @@ it("marks a supported school's LMS", async () => {
   const origin = "https://mylms.korea.ac.kr";
   query.mockResolvedValue([{ id: 7, url: origin + "/" }]);
   get.mockResolvedValue({ id: 7, url: origin + "/" });
-  sendMessage.mockResolvedValue({ ...detection, origins: [origin] });
+  sendMessage.mockResolvedValue({
+    detection: { ...detection, origins: [origin] },
+    endpoints: [],
+  });
   expect(await detectActiveTab()).toMatchObject({
     status: "success",
     supported: true,
@@ -76,14 +80,18 @@ it.each([
     "a reply from another origin",
     () =>
       sendMessage.mockResolvedValue({
-        ...detection,
-        origins: ["https://other.example.ac.kr"],
+        detection: { ...detection, origins: ["https://other.example.ac.kr"] },
+        endpoints: [],
       }),
     "INVALID_RESPONSE",
   ],
   [
     "a reply carrying extra fields",
-    () => sendMessage.mockResolvedValue({ ...detection, name: "홍길동" }),
+    () =>
+      sendMessage.mockResolvedValue({
+        detection: { ...detection, name: "홍길동" },
+        endpoints: [],
+      }),
     "INVALID_RESPONSE",
   ],
   [

@@ -31,7 +31,10 @@ function summary(outcome: DetectOutcome): string {
     detection.product === "unknown"
       ? "LMS 종류를 알아내지 못했습니다."
       : `${PRODUCTS[detection.product]} 기반 LMS로 보입니다.`;
-  return `${product} 근거 ${detection.evidence.length}개, 동영상 호스트 ${detection.playerHosts.length}개를 찾았습니다.`;
+  const structure = outcome.endpoints.length
+    ? ` 응답 구조 ${outcome.endpoints.length}개를 모았습니다.`
+    : "";
+  return `${product} 근거 ${detection.evidence.length}개, 동영상 호스트 ${detection.playerHosts.length}개를 찾았습니다.${structure}`;
 }
 
 export function DiscoverySettings() {

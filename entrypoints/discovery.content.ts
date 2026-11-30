@@ -1,5 +1,5 @@
 import { defineContentScript } from "wxt/utils/define-content-script";
-import { detect } from "../src/discovery/detect";
+import { scan } from "../src/discovery/scan";
 import { isDiscoveryDetect } from "../src/discovery/protocol";
 import { workerSender } from "../src/playback/bridge";
 
@@ -20,11 +20,11 @@ export default defineContentScript({
           respond(null);
           return false;
         }
-        void detect(
+        void scan(
           document,
           location.origin,
           fetch,
-          AbortSignal.timeout(25_000),
+          AbortSignal.timeout(30_000),
         ).then(respond, () => respond(null));
         return true;
       },
