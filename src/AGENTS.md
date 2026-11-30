@@ -47,3 +47,4 @@ src/
 - Never put URLs, IDs, titles, or error objects into logs; use `security/logger.ts` fixed codes only.
 - Never let the panel supply endpoints, URLs, or account data across the protocol; it sends opaque handles only.
 - Do not reference the `__UNIDOCK_*__` constants from new `src/` modules without updating `build-flags.d.ts` and `wxt.config.ts` together.
+- `discovery/` has its own request validator for the tab being diagnosed. Do not route other features through it or add its paths to `readUrl`; its skeletonizer output must never contain an input string value (pinned by tests).
