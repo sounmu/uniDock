@@ -89,6 +89,12 @@ describe("discovery detection", () => {
       "brightspace",
       ["brightspace-api-versions"],
     ],
+    [
+      '<a href="/learningx/dashboard">강의</a>',
+      {},
+      "canvas",
+      ["learningx-link"],
+    ],
     ["<p>로그인</p>", {}, "unknown", []],
   ] as const)(
     "guesses the product from DOM and API signals",
@@ -122,6 +128,7 @@ describe("discovery detection", () => {
   });
 
   it("collects distinct player host names from media sources", async () => {
+    document.head.innerHTML = `<base href="${ORIGIN}/courses/1">`;
     document.body.innerHTML = `
       <iframe src="https://Player.Example.ac.kr/embed?id=1"></iframe>
       <video src="https://player.example.ac.kr/v.mp4"></video>
@@ -138,6 +145,18 @@ describe("discovery detection", () => {
       "lms.example.ac.kr",
       "player.example.ac.kr",
     ]);
+  });
+
+  it("resolves media sources against the document base", async () => {
+    document.head.innerHTML = '<base href="https://media.example.org/">';
+    document.body.innerHTML = '<video src="lecture.mp4"></video>';
+    const result = await detect(
+      document,
+      ORIGIN,
+      fetcher({}),
+      new AbortController().signal,
+    );
+    expect(result.playerHosts).toEqual(["media.example.org"]);
   });
 
   it("stops sending requests once aborted", async () => {
