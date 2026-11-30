@@ -63,6 +63,20 @@ it("asks the worker once, shows progress, then the detected product", async () =
   expect(button?.disabled).toBe(false);
 });
 
+it("clears the previous result when a new diagnosis starts", async () => {
+  sendMessage.mockResolvedValueOnce({ status: "error", code: "TIMEOUT" });
+  ui = await mount(<DiscoverySettings />);
+  await click("진단 시작");
+  expect(status()).toBe("진단 시간이 초과되었습니다. 다시 실행하세요.");
+  const reply = deferred<unknown>();
+  sendMessage.mockReturnValueOnce(reply.promise);
+  await click("진단 시작");
+  expect(status()).toBeUndefined();
+  reply.resolve({ status: "error", code: "NOT_HTTPS" });
+  await ui.render(<DiscoverySettings />);
+  expect(status()).toBe("https로 열린 LMS 탭에서만 진단할 수 있습니다.");
+});
+
 it.each([
   [
     { status: "success", detection, endpoints: [], supported: true },

@@ -1,4 +1,4 @@
-import { workerSender } from "./playback/bridge";
+import { workerSender } from "./worker-sender";
 import { KOREA_UNIVERSITY } from "./security/origins";
 
 export const popupAutoCloseKey = "unidock.popup-auto-close.v1";

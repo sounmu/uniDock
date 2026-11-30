@@ -80,6 +80,7 @@ export function DiscoverySettings() {
   const [saved, setSaved] = useState("");
   async function run() {
     setPending(true);
+    setOutcome(null);
     setReport(null);
     setSaved("");
     try {
