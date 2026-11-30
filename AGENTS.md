@@ -37,7 +37,7 @@ unidock/
 | Canvas API, pagination, course lookup | `src/api/` | GET-only; covered by src/AGENTS.md |
 | Captions / AI captions | `src/captions/` | needs `UNIDOCK_AI_CAPTIONS=1` + caption server; lecture audio is read and uploaded in the offscreen document (`entrypoints/offscreen/`) the worker owns, so it goes on after the panel closes |
 | Sequential playback | `src/playback/runtime.ts` | needs `UNIDOCK_PLAYBACK=1` |
-| School discovery (unsupported-school report) | `src/discovery/` (planned), `documentation/SCHOOL-DISCOVERY.md` | planned: lands in PR 5 behind `UNIDOCK_DISCOVERY=1`, dev builds only until its notice ships |
+| School discovery (unsupported-school report) | `src/discovery/`, `entrypoints/discovery.content.ts`, `documentation/SCHOOL-DISCOVERY.md` | needs `UNIDOCK_DISCOVERY=1`; dev builds only until its notice ships. Product detection is in; structure collection and the report file come in PR 6 and 7 |
 | Usage stats contract | `src/analytics/`, `tests/analytics-report-contract.test.ts` | mirrored by `sounmu/unidock-server` |
 | UI screens / primitives | `entrypoints/sidepanel/screens`, `ui/` | Korean copy is test-selected |
 | Release packaging rules | `scripts/package-release.mjs` | the actual release gate |
@@ -58,7 +58,7 @@ Refs not measured (no LSP/ast-grep on this workstation; centrality from import g
 | `buildFlags` | fn | `wxt.config.ts` | - | env -> flags, lazily read |
 
 ## CONVENTIONS
-- Build variants come from env, never code branches: `UNIDOCK_PLAYBACK`, `UNIDOCK_AI_CAPTIONS` (requires `UNIDOCK_CAPTION_SERVER`, bare https origin), `UNIDOCK_DISCOVERY` (planned, PR 5 of documentation/SCHOOL-DISCOVERY.md), `UNIDOCK_STATS_SERVER`, `UNIDOCK_EXTENSION_KEY`, `UNIDOCK_RELEASE`. They become `__UNIDOCK_*__` Vite constants AND change manifest permissions/CSP.
+- Build variants come from env, never code branches: `UNIDOCK_PLAYBACK`, `UNIDOCK_AI_CAPTIONS` (requires `UNIDOCK_CAPTION_SERVER`, bare https origin), `UNIDOCK_DISCOVERY` (refused together with `UNIDOCK_RELEASE=1`), `UNIDOCK_STATS_SERVER`, `UNIDOCK_EXTENSION_KEY`, `UNIDOCK_RELEASE`. They become `__UNIDOCK_*__` Vite constants AND change manifest permissions/CSP.
 - `wxt.config.ts` reads flags lazily inside hooks (WXT loads `.env*` after module eval).
 - Untrusted input enters as `unknown` and passes `is*`/`parse*` guards.
 - Persisted state uses a serial-lane single writer (playback, analytics); MV3 worker timers must be backed by `chrome.alarms`.

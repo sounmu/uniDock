@@ -6,6 +6,7 @@ export default defineConfig({
   define: {
     __UNIDOCK_PLAYBACK__: "true",
     __UNIDOCK_AI_CAPTIONS__: "true",
+    __UNIDOCK_DISCOVERY__: "true",
     __UNIDOCK_CAPTION_SERVER__: JSON.stringify("https://captions.test"),
     __UNIDOCK_STATS_SERVER__: JSON.stringify("https://stats.test"),
   },

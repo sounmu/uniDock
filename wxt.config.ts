@@ -9,6 +9,11 @@ function buildFlags() {
   const playback = process.env.UNIDOCK_PLAYBACK === "1";
   // AI captions: CDN media access and audio upload to the caption server.
   const aiCaptions = process.env.UNIDOCK_AI_CAPTIONS === "1";
+  // School discovery: user-run LMS structure report. Development builds only
+  // until its notice ships (documentation/SCHOOL-DISCOVERY.md).
+  const discovery = process.env.UNIDOCK_DISCOVERY === "1";
+  if (discovery && process.env.UNIDOCK_RELEASE === "1")
+    throw new Error("UNIDOCK_DISCOVERY=1 is not allowed in release builds");
   const captionServer = aiCaptions
     ? httpsOrigin("UNIDOCK_CAPTION_SERVER", true)
     : "";
@@ -21,7 +26,14 @@ function buildFlags() {
     aiCaptions && process.env.UNIDOCK_RELEASE !== "1"
       ? process.env.UNIDOCK_EXTENSION_KEY
       : undefined;
-  return { playback, aiCaptions, captionServer, statsServer, extensionKey };
+  return {
+    playback,
+    aiCaptions,
+    discovery,
+    captionServer,
+    statsServer,
+    extensionKey,
+  };
 }
 function httpsOrigin(name: string, required: boolean): string {
   const value = process.env[name];
@@ -47,12 +59,13 @@ export default defineConfig({
   modules: ["@wxt-dev/module-react"],
   hooks: {
     "entrypoints:resolved": (_wxt, entrypoints) => {
-      const { playback, aiCaptions } = buildFlags();
+      const { playback, aiCaptions, discovery } = buildFlags();
       for (const entrypoint of entrypoints)
         if (
           (entrypoint.name === "player" && !playback) ||
           // The offscreen document only reads and uploads AI caption audio.
-          (entrypoint.name === "offscreen" && !aiCaptions)
+          (entrypoint.name === "offscreen" && !aiCaptions) ||
+          (entrypoint.name === "discovery" && !discovery)
         )
           entrypoint.skipped = true;
     },
@@ -106,12 +119,14 @@ export default defineConfig({
     };
   },
   vite: () => {
-    const { playback, aiCaptions, captionServer, statsServer } = buildFlags();
+    const { playback, aiCaptions, discovery, captionServer, statsServer } =
+      buildFlags();
     return {
       define: {
         __UNIDOCK_STATS_SERVER__: JSON.stringify(statsServer),
         __UNIDOCK_PLAYBACK__: JSON.stringify(playback),
         __UNIDOCK_AI_CAPTIONS__: JSON.stringify(aiCaptions),
+        __UNIDOCK_DISCOVERY__: JSON.stringify(discovery),
         __UNIDOCK_CAPTION_SERVER__: JSON.stringify(captionServer),
       },
       build: { target: "chrome114", sourcemap: false },

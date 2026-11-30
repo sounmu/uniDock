@@ -1,0 +1,104 @@
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { DISCOVERY_SCRIPT, detectActiveTab } from "../src/discovery/run";
+import { discoveryDetect } from "../src/discovery/protocol";
+
+const URL_A = "https://lms.example.ac.kr/courses";
+const detection = {
+  product: "canvas",
+  evidence: ["canvas-api-self"],
+  origins: ["https://lms.example.ac.kr"],
+  playerHosts: [],
+};
+const query = vi.fn();
+const get = vi.fn();
+const sendMessage = vi.fn();
+const executeScript = vi.fn();
+
+beforeEach(() => {
+  query.mockResolvedValue([{ id: 7, url: URL_A }]);
+  get.mockResolvedValue({ id: 7, url: URL_A });
+  executeScript.mockResolvedValue([{ documentId: "doc-1", frameId: 0 }]);
+  sendMessage.mockResolvedValue(detection);
+  vi.stubGlobal("chrome", {
+    tabs: { query, get, sendMessage },
+    scripting: { executeScript },
+  });
+});
+afterEach(() => {
+  vi.resetAllMocks();
+  vi.unstubAllGlobals();
+});
+
+it("injects into the top frame of the active tab and returns its detection", async () => {
+  expect(await detectActiveTab()).toEqual({
+    status: "success",
+    detection,
+    supported: false,
+  });
+  expect(query).toHaveBeenCalledWith({ active: true, lastFocusedWindow: true });
+  expect(executeScript).toHaveBeenCalledWith({
+    target: { tabId: 7, frameIds: [0] },
+    files: [DISCOVERY_SCRIPT],
+  });
+  expect(sendMessage).toHaveBeenCalledWith(7, discoveryDetect, {
+    documentId: "doc-1",
+  });
+});
+
+it("marks a supported school's LMS", async () => {
+  const origin = "https://mylms.korea.ac.kr";
+  query.mockResolvedValue([{ id: 7, url: origin + "/" }]);
+  get.mockResolvedValue({ id: 7, url: origin + "/" });
+  sendMessage.mockResolvedValue({ ...detection, origins: [origin] });
+  expect(await detectActiveTab()).toMatchObject({
+    status: "success",
+    supported: true,
+  });
+});
+
+it.each([
+  ["a hidden tab URL", () => query.mockResolvedValue([{ id: 7 }]), "NO_ACCESS"],
+  [
+    "a refused injection",
+    () => executeScript.mockRejectedValue(new Error("Cannot access")),
+    "NO_ACCESS",
+  ],
+  [
+    "an injection without a document id",
+    () => executeScript.mockResolvedValue([]),
+    "NO_ACCESS",
+  ],
+  [
+    "a non-https tab",
+    () =>
+      query.mockResolvedValue([{ id: 7, url: "http://lms.example.ac.kr/" }]),
+    "NOT_HTTPS",
+  ],
+  [
+    "a tab that navigated away",
+    () => get.mockResolvedValue({ id: 7, url: "https://other.example/" }),
+    "TAB_CHANGED",
+  ],
+  [
+    "a reply from another origin",
+    () =>
+      sendMessage.mockResolvedValue({
+        ...detection,
+        origins: ["https://other.example.ac.kr"],
+      }),
+    "INVALID_RESPONSE",
+  ],
+  [
+    "a reply carrying extra fields",
+    () => sendMessage.mockResolvedValue({ ...detection, name: "홍길동" }),
+    "INVALID_RESPONSE",
+  ],
+  [
+    "no reply",
+    () => sendMessage.mockResolvedValue(undefined),
+    "INVALID_RESPONSE",
+  ],
+] as const)("reports %s", async (_name, arrange, code) => {
+  arrange();
+  expect(await detectActiveTab()).toEqual({ status: "error", code });
+});

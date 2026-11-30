@@ -1,3 +1,4 @@
+import { workerSender } from "./worker-sender";
 import { KOREA_UNIVERSITY } from "./security/origins";
 
 export const popupAutoCloseKey = "unidock.popup-auto-close.v1";
@@ -79,15 +80,6 @@ export function popupPageSender(sender: chrome.runtime.MessageSender): boolean {
   } catch {
     return false;
   }
-}
-/** The extension service worker, never a tab or another extension. */
-function workerSender(sender: chrome.runtime.MessageSender): boolean {
-  return (
-    sender.id === chrome.runtime.id &&
-    sender.tab === undefined &&
-    (sender.url === undefined ||
-      sender.url === chrome.runtime.getURL("background.js"))
-  );
 }
 
 /** Worker side: a missing or non-boolean value is off. */

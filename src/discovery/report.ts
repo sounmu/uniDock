@@ -25,6 +25,21 @@ export type Shape =
       readonly fields: Readonly<Record<string, Shape>>;
     };
 
+/** Fixed product signals; a report carries only these, never page text. */
+export const EVIDENCE_CODES = [
+  "canvas-dom",
+  "learningx-link",
+  "moodle-dom",
+  "brightspace-dom",
+  "canvas-api-self",
+  "blackboard-api-version",
+  "brightspace-api-versions",
+] as const;
+export type EvidenceCode = (typeof EVIDENCE_CODES)[number];
+export function isEvidenceCode(value: string): value is EvidenceCode {
+  return (EVIDENCE_CODES as readonly string[]).includes(value);
+}
+
 export type ProductGuess =
   "canvas" | "moodle" | "blackboard" | "brightspace" | "unknown";
 
@@ -46,7 +61,7 @@ export interface DiscoveryReport {
   readonly createdOn: string;
   readonly product: {
     readonly guess: ProductGuess;
-    readonly evidence: readonly string[];
+    readonly evidence: readonly EvidenceCode[];
   };
   /** Bare https origins seen while diagnosing. */
   readonly origins: readonly string[];
@@ -182,9 +197,13 @@ const PRODUCTS: readonly string[] = [
 ];
 const CONTENT: readonly string[] = ["json", "html", "other", "none"];
 const TEMPLATE = /^\/[A-Za-z0-9_./:-]{0,200}$/;
-const EVIDENCE = /^[a-z0-9-]{1,40}$/;
 const HOST =
   /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
+
+/** A lowercase DNS host name with at least one dot. */
+export function isReportHost(value: string): boolean {
+  return HOST.test(value);
+}
 
 function record(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === "object" && !Array.isArray(value);
@@ -278,14 +297,14 @@ export function parseDiscoveryReport(value: unknown): DiscoveryReport | null {
     !record(product) ||
     !exactKeys(product, ["guess", "evidence"]) ||
     !PRODUCTS.includes(product.guess as string) ||
-    !strings(product.evidence, (item) => EVIDENCE.test(item)) ||
+    !strings(product.evidence, isEvidenceCode) ||
     !strings(origins, bareHttpsOrigin) ||
     !Array.isArray(endpoints) ||
     endpoints.length > 50 ||
     !endpoints.every(validEndpoint) ||
     !record(player) ||
     !exactKeys(player, ["hosts"]) ||
-    !strings(player.hosts, (item) => HOST.test(item))
+    !strings(player.hosts, isReportHost)
   )
     return null;
   return value as unknown as DiscoveryReport;

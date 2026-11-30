@@ -1,0 +1,104 @@
+import type { Detection } from "./detect";
+import { isEvidenceCode, isReportHost, type ProductGuess } from "./report";
+
+/** Panel -> worker: diagnose the active tab of the focused window. */
+export const discoveryDetectRequest = {
+  version: 1,
+  type: "DISCOVERY_DETECT_REQUEST",
+} as const;
+/** Worker -> diagnosed tab's discovery script. */
+export const discoveryDetect = {
+  version: 1,
+  type: "DISCOVERY_DETECT",
+} as const;
+
+export type DetectErrorCode =
+  "NO_ACCESS" | "NOT_HTTPS" | "TAB_CHANGED" | "TIMEOUT" | "INVALID_RESPONSE";
+
+export type DetectOutcome =
+  | {
+      readonly status: "success";
+      readonly detection: Detection;
+      /** The diagnosed origin is already a supported school's LMS. */
+      readonly supported: boolean;
+    }
+  | { readonly status: "error"; readonly code: DetectErrorCode };
+
+const PRODUCTS: readonly ProductGuess[] = [
+  "canvas",
+  "moodle",
+  "blackboard",
+  "brightspace",
+  "unknown",
+];
+const ERRORS: readonly DetectErrorCode[] = [
+  "NO_ACCESS",
+  "NOT_HTTPS",
+  "TAB_CHANGED",
+  "TIMEOUT",
+  "INVALID_RESPONSE",
+];
+
+function record(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === "object" && !Array.isArray(value);
+}
+function exact(value: unknown, type: string): boolean {
+  return (
+    record(value) &&
+    Object.keys(value).length === 2 &&
+    value.version === 1 &&
+    value.type === type
+  );
+}
+function strings(value: unknown, max: number, test: (item: string) => boolean) {
+  return (
+    Array.isArray(value) &&
+    value.length <= max &&
+    value.every((item) => typeof item === "string" && test(item))
+  );
+}
+function httpsOrigin(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && url.origin === value;
+  } catch {
+    return false;
+  }
+}
+
+export function isDiscoveryDetectRequest(value: unknown): boolean {
+  return exact(value, discoveryDetectRequest.type);
+}
+export function isDiscoveryDetect(value: unknown): boolean {
+  return exact(value, discoveryDetect.type);
+}
+
+export function parseDetection(value: unknown): Detection | null {
+  return record(value) &&
+    Object.keys(value).length === 4 &&
+    PRODUCTS.includes(value.product as ProductGuess) &&
+    strings(value.evidence, 10, isEvidenceCode) &&
+    strings(value.origins, 1, httpsOrigin) &&
+    strings(value.playerHosts, 20, isReportHost)
+    ? (value as unknown as Detection)
+    : null;
+}
+
+export function parseDetectOutcome(value: unknown): DetectOutcome | null {
+  if (!record(value)) return null;
+  if (value.status === "error")
+    return Object.keys(value).length === 2 &&
+      ERRORS.includes(value.code as DetectErrorCode)
+      ? { status: "error", code: value.code as DetectErrorCode }
+      : null;
+  if (
+    value.status !== "success" ||
+    Object.keys(value).length !== 3 ||
+    typeof value.supported !== "boolean"
+  )
+    return null;
+  const detection = parseDetection(value.detection);
+  return detection
+    ? { status: "success", detection, supported: value.supported }
+    : null;
+}
