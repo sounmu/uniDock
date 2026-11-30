@@ -1,13 +1,13 @@
 import { allowedCaptionMediaUrl, CAPTION_MEDIA_HOST } from "../security/policy";
 import { safeLog } from "../security/logger";
-import { KOREA_ORIGINS } from "../security/origins";
+import { KOREA_UNIVERSITY } from "../security/origins";
 import {
   CAPTION_RULE_ID_MIN,
   CAPTION_RULE_ID_SPAN,
   isCaptionRuleId,
 } from "./work-protocol";
 
-const PLAYER_REFERER = `${KOREA_ORIGINS.player}/`;
+const PLAYER_REFERER = `${KOREA_UNIVERSITY.origins.player}/`;
 export const CAPTION_RULE_SWEEP_GRACE_MS = 10_000;
 
 function rule(mediaUrl: string, id: number): chrome.declarativeNetRequest.Rule {

@@ -1,11 +1,11 @@
 import { allowedPage } from "./policy";
-import { KOREA_ORIGINS } from "./origins";
+import { KOREA_UNIVERSITY } from "./origins";
 
 export function itemUrl(value: unknown, origin?: string): string | undefined {
   if (typeof value !== "string" || !value || value.length > 2000)
     return undefined;
   try {
-    const url = new URL(value, origin ?? KOREA_ORIGINS.lms[0]);
+    const url = new URL(value, origin ?? KOREA_UNIVERSITY.origins.lms[0]);
     if (
       !allowedPage(url.href) ||
       (origin !== undefined && url.origin !== origin) ||

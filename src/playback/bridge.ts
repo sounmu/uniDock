@@ -1,7 +1,7 @@
 import { validHandle, type ErrorCode } from "../protocol";
 import type { PlaybackCandidate, PlaylistItem } from "./playlist";
 import { LMS_ORIGINS } from "../security/policy";
-import { KOREA_ORIGINS } from "../security/origins";
+import { KOREA_UNIVERSITY } from "../security/origins";
 import { navigationUrl } from "../security/navigation";
 import {
   MAX_CUE_TEXT,
@@ -198,7 +198,7 @@ export function playerPage(value: string): boolean {
     return (
       !url.username &&
       !url.password &&
-      ((url.origin === KOREA_ORIGINS.player &&
+      ((url.origin === KOREA_UNIVERSITY.origins.player &&
         url.pathname.startsWith("/em/")) ||
         navigationUrl(value, value) === value)
     );
