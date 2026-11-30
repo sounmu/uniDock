@@ -49,7 +49,7 @@ export async function detectActiveTab(): Promise<DetectOutcome> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const reply = await Promise.race([
     chrome.tabs
-      .sendMessage(tabId, discoveryDetect, { documentId })
+      .sendMessage(tabId, discoveryDetect(origin), { documentId })
       .catch(() => null),
     new Promise<"timeout">((resolve) => {
       timer = setTimeout(() => resolve("timeout"), DETECT_MS);

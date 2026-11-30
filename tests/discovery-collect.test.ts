@@ -127,6 +127,26 @@ describe("Canvas collection", () => {
       expect(output).not.toContain(value);
   });
 
+  it("asks Canvas for string ids so 64-bit course ids stay exact", async () => {
+    const big = "9007199254740993";
+    const fetcher = lms({
+      "/api/v1/courses": () =>
+        new Response(`[{"id":"${big}"}]`, {
+          headers: { "content-type": "application/json" },
+        }),
+    });
+    await collectCanvas(ORIGIN, fetcher, new AbortController().signal);
+    for (const [, init] of fetcher.mock.calls)
+      expect(new Headers(init?.headers).get("accept")).toBe(
+        "application/json+canvas-string-ids",
+      );
+    expect(
+      fetcher.mock.calls.some(([url]) =>
+        String(url).includes(`/courses/${big}/assignments`),
+      ),
+    ).toBe(true);
+  });
+
   it("stays within the request budget shared with detection", () => {
     expect(MAX_COLLECTION_REQUESTS + DETECTION_PATHS.length).toBe(20);
   });

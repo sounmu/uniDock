@@ -130,6 +130,8 @@ export async function collectCanvas(
         fetcher,
         signal,
         (response) => read(template, response),
+        // String ids keep 64-bit course ids exact through JSON parsing.
+        "application/json+canvas-string-ids",
       );
       // One shape per template; the first course that answered stands.
       if (!endpoints.some((item) => item.template === template))
