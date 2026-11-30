@@ -10,6 +10,11 @@ declare global {
    */
   const __UNIDOCK_AI_CAPTIONS__: boolean;
   /**
+   * Replaced at build time by `wxt.config.ts`. True only when
+   * `UNIDOCK_DISCOVERY=1`; release builds refuse the flag.
+   */
+  const __UNIDOCK_DISCOVERY__: boolean;
+  /**
    * The caption server origin baked in at build time from
    * `UNIDOCK_CAPTION_SERVER`. Empty string in release builds.
    */

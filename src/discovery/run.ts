@@ -1,0 +1,71 @@
+import { schoolForLmsOrigin } from "../security/origins";
+import {
+  discoveryDetect,
+  parseDetection,
+  type DetectOutcome,
+} from "./protocol";
+
+/** Built from `entrypoints/discovery.content.ts`; runtime-injected only. */
+export const DISCOVERY_SCRIPT = "content-scripts/discovery.js";
+const DETECT_MS = 30_000;
+
+function httpsOrigin(value: string | undefined): string | null {
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && !url.username && !url.password
+      ? url.origin
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Worker side. The active tab's URL and the injection are both available only
+ * while the user's toolbar click has granted `activeTab` for that tab; without
+ * it Chrome hides the URL and refuses the script, which is `NO_ACCESS`.
+ */
+export async function detectActiveTab(): Promise<DetectOutcome> {
+  const [tab] = await chrome.tabs.query({
+    active: true,
+    lastFocusedWindow: true,
+  });
+  if (tab?.id === undefined || !tab.url)
+    return { status: "error", code: "NO_ACCESS" };
+  const origin = httpsOrigin(tab.url);
+  if (!origin) return { status: "error", code: "NOT_HTTPS" };
+  const tabId = tab.id;
+  try {
+    await chrome.scripting.executeScript({
+      target: { tabId, frameIds: [0] },
+      files: [DISCOVERY_SCRIPT],
+    });
+  } catch {
+    return { status: "error", code: "NO_ACCESS" };
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const reply = await Promise.race([
+    chrome.tabs
+      .sendMessage(tabId, discoveryDetect, { frameId: 0 })
+      .catch(() => null),
+    new Promise<"timeout">((resolve) => {
+      timer = setTimeout(() => resolve("timeout"), DETECT_MS);
+    }),
+  ]).finally(() => clearTimeout(timer));
+  if (reply === "timeout") return { status: "error", code: "TIMEOUT" };
+  try {
+    if ((await chrome.tabs.get(tabId)).url !== tab.url)
+      return { status: "error", code: "TAB_CHANGED" };
+  } catch {
+    return { status: "error", code: "TAB_CHANGED" };
+  }
+  const detection = parseDetection(reply);
+  if (!detection || detection.origins[0] !== origin)
+    return { status: "error", code: "INVALID_RESPONSE" };
+  return {
+    status: "success",
+    detection,
+    supported: schoolForLmsOrigin(origin) !== undefined,
+  };
+}

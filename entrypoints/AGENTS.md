@@ -12,12 +12,13 @@ Why this file exists: it is the root of the subtree, and the extension surface (
 | `lms.content.ts` | `defineContentScript({matches: LMS_MATCHES, runAt: "document_idle", allFrames: false})` | Static `content_scripts` entry, built as `content-scripts/lms.js` |
 | `player.content.ts` | `defineContentScript({matches: [...LMS_MATCHES, "https://kucom.korea.ac.kr/em/*"], allFrames: true})` | Static entry only when `UNIDOCK_PLAYBACK=1`. The `entrypoints:resolved` hook in `wxt.config.ts` sets `skipped` on the `player` entry otherwise |
 | `lms-popup.content.ts` | `registration: "runtime"` | NOT in the manifest. Built as `content-scripts/lms-popup.js`; `src/popup-settings.ts` registers it via `chrome.scripting.registerContentScripts` after the user opts in and grants the optional `lms.korea.ac.kr` host permission |
+| `discovery.content.ts` | `registration: "runtime"` | NOT in the manifest, and built only when `UNIDOCK_DISCOVERY=1` (the `entrypoints:resolved` hook skips it otherwise). Built as `content-scripts/discovery.js`; `src/discovery/run.ts` injects it with `chrome.scripting.executeScript` into the top frame of the tab the user opened the panel on, under that tab's `activeTab` grant. It answers only `DISCOVERY_DETECT` from the worker (`workerSender`) |
 | `sidepanel/` | HTML entry (`index.html`) | Becomes `sidepanel.html` plus the `side_panel` manifest key. See `sidepanel/AGENTS.md` |
 | `offscreen/` | HTML entry (`index.html`) | Unlisted page `offscreen.html`, only when `UNIDOCK_AI_CAPTIONS=1` (the `entrypoints:resolved` hook skips it otherwise; the same flag adds the `offscreen` permission). Never opened as a tab: the worker creates it with `chrome.offscreen.createDocument` (reason `BLOBS`) while AI caption audio is read and uploaded, and closes it when nothing is in flight. It has no extension API but `chrome.runtime` |
 | `updates/` | HTML entry (`index.html`) | Unlisted page `updates.html`, linked from `sidepanel/UpdateNotice.tsx`; shows the manifest version and links `privacy.html` (from `../public/`) |
 
 - Permissions, `host_permissions`, CSP and `connect-src` are NOT declared in entry files. They live in the `manifest()` function of `wxt.config.ts`, which builds them from the `UNIDOCK_*` env flags.
-- Flags reach code as compile-time constants (`__UNIDOCK_PLAYBACK__`, `__UNIDOCK_AI_CAPTIONS__`, `__UNIDOCK_STATS_SERVER__`, `__UNIDOCK_CAPTION_SERVER__`) through Vite `define`. Declarations are in `src/build-flags.d.ts`. Disabled branches fold away at build time.
+- Flags reach code as compile-time constants (`__UNIDOCK_PLAYBACK__`, `__UNIDOCK_AI_CAPTIONS__`, `__UNIDOCK_DISCOVERY__`, `__UNIDOCK_STATS_SERVER__`, `__UNIDOCK_CAPTION_SERVER__`) through Vite `define`. Declarations are in `src/build-flags.d.ts`. Disabled branches fold away at build time.
 - `LMS_MATCHES` comes from `src/security/policy.ts`. Change origins there, not inline.
 
 ## WHERE TO LOOK
@@ -42,4 +43,5 @@ Why this file exists: it is the root of the subtree, and the extension surface (
 - Content scripts never read extension storage. The worker calls `storage.local.setAccessLevel("TRUSTED_CONTEXTS")` on every boot; do not add `chrome.storage` reads to `*.content.ts`.
 - `player.content.ts` never injects MAIN-world player calls. It only drives the native video in its own document.
 - Development builds never report analytics. The collector origin is passed only when `import.meta.env.PROD`; keep that gate.
+- Do not add `matches` to `discovery.content.ts`; it must stay out of the manifest and run only on the tab the user diagnoses.
 - Do not add `matches` to `lms-popup.content.ts`. That would put it in the static manifest and bypass the opt-in.

@@ -160,6 +160,11 @@ const EVIDENCE = /^[a-z0-9-]{1,40}$/;
 const HOST =
   /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
 
+/** A lowercase DNS host name with at least one dot. */
+export function isReportHost(value: string): boolean {
+  return HOST.test(value);
+}
+
 function record(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === "object" && !Array.isArray(value);
 }
@@ -258,7 +263,7 @@ export function parseDiscoveryReport(value: unknown): DiscoveryReport | null {
     !endpoints.every(validEndpoint) ||
     !record(player) ||
     !exactKeys(player, ["hosts"]) ||
-    !strings(player.hosts, (item) => HOST.test(item))
+    !strings(player.hosts, isReportHost)
   )
     return null;
   return value as unknown as DiscoveryReport;

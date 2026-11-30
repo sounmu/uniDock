@@ -25,6 +25,8 @@ import {
   type PlaybackSource,
 } from "../src/playback/bridge";
 import { validHandle } from "../src/protocol";
+import { detectActiveTab } from "../src/discovery/run";
+import { isDiscoveryDetectRequest } from "../src/discovery/protocol";
 import { allowedPage, LMS_MATCHES } from "../src/security/policy";
 import { navigationUrl } from "../src/security/navigation";
 import { AnalyticsRuntime } from "../src/analytics/runtime";
@@ -717,6 +719,16 @@ export default defineBackground(() => {
         return false;
       }
       void takeUpdateBadge().then((updated) => respond({ updated }));
+      return true;
+    }
+    if (__UNIDOCK_DISCOVERY__ && isDiscoveryDetectRequest(message)) {
+      if (!panelSender(sender)) {
+        respond({ status: "error", code: "NO_ACCESS" });
+        return false;
+      }
+      void detectActiveTab().then(respond, () =>
+        respond({ status: "error", code: "NO_ACCESS" }),
+      );
       return true;
     }
     if (isPopupAutoCloseGet(message)) {

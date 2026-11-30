@@ -1,5 +1,6 @@
 import { AnalyticsSettings } from "../AnalyticsSettings";
 import { CaptionServerSettings } from "../CaptionServerSettings";
+import { DiscoverySettings } from "../DiscoverySettings";
 import { LocalDataSettings } from "../LocalDataSettings";
 import { PopupSettings } from "../PopupSettings";
 import { VideoCaptionSettings } from "../VideoCaptionSettings";
@@ -40,6 +41,7 @@ export function SettingsScreen({
         <AnalyticsSettings status={analytics} />
         <LocalDataSettings />
       </section>
+      {__UNIDOCK_DISCOVERY__ && <DiscoverySettings />}
       <section className="settings-group" aria-labelledby="about-title">
         <h3 id="about-title" className="settings-label">uniDock 정보</h3>
         <div className="about-app">
