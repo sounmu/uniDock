@@ -1,8 +1,17 @@
 import { test, type Browser } from "@playwright/test";
-import { spawn } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+
+function killProcessGroup(child: ChildProcess) {
+  if (child.pid === undefined || child.exitCode !== null || child.signalCode !== null) return;
+  try {
+    process.kill(-child.pid, "SIGKILL");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
+  }
+}
 
 // Playwright's normal page session enables focus emulation. A second CDP
 // session cannot undo that session's override, so these tests connect without
@@ -27,12 +36,19 @@ export const nativeVisibilityTest = test.extend<{ nativeExtension: string | null
         `--load-extension=${nativeExtension}`,
       ] : []),
       "about:blank",
-    ], { stdio: ["ignore", "ignore", "pipe"] });
-    const closed = new Promise<void>((resolve) => child.once("close", () => {
-      endpoint.reject(new Error("Visibility browser exited before connecting"));
-      resolve();
-    }));
-    child.once("error", endpoint.reject);
+    ], { stdio: ["ignore", "ignore", "pipe"], detached: true });
+    // Wait for the main process to exit, not for "close": Chrome's helper
+    // processes inherit stderr and can hold the pipe open after it exits.
+    const exited = new Promise<void>((resolve) => {
+      child.once("exit", () => {
+        endpoint.reject(new Error("Visibility browser exited before connecting"));
+        resolve();
+      });
+      child.once("error", (error) => {
+        endpoint.reject(error);
+        resolve();
+      });
+    });
     let stderr = "";
     child.stderr.on("data", (data: Buffer) => {
       stderr += data.toString();
@@ -55,9 +71,13 @@ export const nativeVisibilityTest = test.extend<{ nativeExtension: string | null
       await use(context);
     } finally {
       clearTimeout(timeout);
+      // The profile is thrown away, so skip a graceful shutdown that waits on
+      // Chrome. Kill its whole process group, helpers included, and only
+      // then drop the CDP connection, which no longer has a peer to wait on.
+      killProcessGroup(child);
+      await exited;
+      child.stderr.destroy();
       await browser?.close();
-      child.kill();
-      await closed;
       await rm(profile, { recursive: true, force: true });
     }
   },
