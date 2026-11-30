@@ -24,7 +24,7 @@ import { isTerminal, type JobPhase } from "../../src/captions/job-state";
 import type { Transcript } from "../../src/captions/transcript";
 import type { VideoCaptionTarget } from "../../src/video-captions";
 import { safeLog } from "../../src/security/logger";
-import { KOREA_ORIGINS } from "../../src/security/origins";
+import { KOREA_UNIVERSITY } from "../../src/security/origins";
 import type { ErrorCode } from "../../src/analytics/report";
 import { startOperation, type OperationHandle } from "./analytics";
 import { publishCaptionActivity } from "./progress-activity";
@@ -208,7 +208,7 @@ export function useAiCaptions() {
           expiresAt: value.expiresAt || null,
           result: {
             transcript: {
-              sourceUrl: `${KOREA_ORIGINS.player}/`,
+              sourceUrl: `${KOREA_UNIVERSITY.origins.player}/`,
               pageTitle: lectureTitle.current || "AI 자막",
               extractedAt: value.extractedAt,
               itemCount: value.items.length,
@@ -475,7 +475,7 @@ export function useAiCaptions() {
               engine: transcript.engine,
               modelRevision: transcript.modelRevision,
               transcript: {
-                sourceUrl: `${KOREA_ORIGINS.player}/`,
+                sourceUrl: `${KOREA_UNIVERSITY.origins.player}/`,
                 pageTitle: title || "AI 자막",
                 extractedAt: transcript.extractedAt,
                 itemCount: transcript.items.length,
