@@ -1,5 +1,5 @@
 import { defineConfig } from "wxt";
-import { KOREA_UNIVERSITY } from "./src/security/origins";
+import { KOREA_UNIVERSITY, schoolHostPermissions } from "./src/security/origins";
 const CAPTION_CDN = KOREA_UNIVERSITY.origins.captionMedia;
 // WXT loads .env, .env.local and mode files into process.env only after this
 // module is evaluated, so the flags are read lazily from the hooks below.
@@ -95,14 +95,12 @@ export default defineConfig({
           ? ["declarativeNetRequestWithHostAccess", "identity", "offscreen"]
           : []),
       ],
-      host_permissions: [
-        ...KOREA_UNIVERSITY.origins.lms.map((origin) => `${origin}/*`),
-        `${KOREA_UNIVERSITY.origins.player}/*`,
-      ],
-      // Requested only when the user turns on popup auto-close, so adding the
-      // portal never re-prompts existing installs on update.
+      host_permissions: schoolHostPermissions().install,
+      // Requested only when the user turns on popup auto-close or picks an
+      // optional school, so adding either never re-prompts existing installs.
       optional_host_permissions: [
         `${KOREA_UNIVERSITY.origins.portal}/*`,
+        ...schoolHostPermissions().optional,
         ...(aiCaptions ? [`${CAPTION_CDN}/*`] : []),
       ],
       icons: {
