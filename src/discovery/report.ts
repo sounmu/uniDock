@@ -318,3 +318,29 @@ export function parseDiscoveryReport(value: unknown): DiscoveryReport | null {
     return null;
   return value as unknown as DiscoveryReport;
 }
+
+/** The report for one diagnosis, or null when any part fails the schema. */
+export function buildReport(
+  scan: {
+    readonly detection: {
+      readonly product: ProductGuess;
+      readonly evidence: readonly EvidenceCode[];
+      readonly origins: readonly string[];
+      readonly playerHosts: readonly string[];
+    };
+    readonly endpoints: readonly EndpointShape[];
+  },
+  extensionVersion: string,
+  createdOn: string,
+): DiscoveryReport | null {
+  const { detection, endpoints } = scan;
+  return parseDiscoveryReport({
+    schemaVersion: 1,
+    extensionVersion,
+    createdOn,
+    product: { guess: detection.product, evidence: [...detection.evidence] },
+    origins: [...detection.origins],
+    endpoints: [...endpoints],
+    player: { hosts: [...detection.playerHosts] },
+  });
+}

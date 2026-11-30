@@ -37,7 +37,7 @@ unidock/
 | Canvas API, pagination, course lookup | `src/api/` | GET-only; covered by src/AGENTS.md |
 | Captions / AI captions | `src/captions/` | needs `UNIDOCK_AI_CAPTIONS=1` + caption server; lecture audio is read and uploaded in the offscreen document (`entrypoints/offscreen/`) the worker owns, so it goes on after the panel closes |
 | Sequential playback | `src/playback/runtime.ts` | needs `UNIDOCK_PLAYBACK=1` |
-| School discovery (unsupported-school report) | `src/discovery/`, `entrypoints/discovery.content.ts`, `documentation/SCHOOL-DISCOVERY.md` | needs `UNIDOCK_DISCOVERY=1`; dev builds only until its notice ships. Product detection and Canvas structure collection are in; the report preview and file come in PR 7 |
+| School discovery (unsupported-school report) | `src/discovery/`, `entrypoints/discovery.content.ts`, `documentation/SCHOOL-DISCOVERY.md` | needs `UNIDOCK_DISCOVERY=1`; dev builds only until its notice ships. Detection, Canvas structure collection, report preview and file save are in (P1); server submission is PR 11 |
 | Usage stats contract | `src/analytics/`, `tests/analytics-report-contract.test.ts` | mirrored by `sounmu/unidock-server` |
 | UI screens / primitives | `entrypoints/sidepanel/screens`, `ui/` | Korean copy is test-selected |
 | Release packaging rules | `scripts/package-release.mjs` | the actual release gate |

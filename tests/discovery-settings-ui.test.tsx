@@ -6,6 +6,7 @@ import { click, deferred, mount } from "./ui-helpers";
 
 let ui: Awaited<ReturnType<typeof mount>>;
 const sendMessage = vi.fn();
+const download = vi.fn();
 const detection = {
   product: "moodle",
   evidence: ["moodle-dom"],
@@ -17,10 +18,16 @@ function status() {
 }
 
 beforeEach(() => {
-  vi.stubGlobal("chrome", { runtime: { sendMessage } });
+  vi.stubGlobal("chrome", {
+    runtime: { sendMessage, getManifest: () => ({ version: "0.9.0" }) },
+    downloads: { download },
+  });
+  vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:report");
+  vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
 });
 afterEach(async () => {
   await ui?.unmount();
+  vi.restoreAllMocks();
   vi.resetAllMocks();
   vi.unstubAllGlobals();
 });
@@ -94,4 +101,63 @@ it.each([
   ui = await mount(<DiscoverySettings />);
   await click("진단 시작");
   expect(status()).toBe(text);
+});
+
+it("previews the report for an unsupported school and saves it on request", async () => {
+  sendMessage.mockResolvedValue({
+    status: "success",
+    detection,
+    endpoints: [],
+    supported: false,
+  });
+  download.mockResolvedValue(1);
+  ui = await mount(<DiscoverySettings />);
+  await click("진단 시작");
+  const preview = ui.host.querySelector("pre.discovery-preview");
+  const report = JSON.parse(preview?.textContent ?? "null");
+  expect(report).toMatchObject({
+    schemaVersion: 1,
+    extensionVersion: "0.9.0",
+    product: { guess: "moodle", evidence: ["moodle-dom"] },
+    origins: ["https://lms.example.ac.kr"],
+    player: { hosts: ["player.example.ac.kr"] },
+  });
+  expect(download).not.toHaveBeenCalled();
+  await click("파일로 저장");
+  expect(download).toHaveBeenCalledTimes(1);
+  expect(
+    [...ui.host.querySelectorAll('[role="status"]')].map((n) => n.textContent),
+  ).toContain("다운로드 폴더의 uniDock 폴더로 보고서를 내려받기 시작했습니다.");
+});
+
+it("shows no report for a supported school", async () => {
+  sendMessage.mockResolvedValue({
+    status: "success",
+    detection,
+    endpoints: [],
+    supported: true,
+  });
+  ui = await mount(<DiscoverySettings />);
+  await click("진단 시작");
+  expect(ui.host.querySelector("pre.discovery-preview")).toBeNull();
+});
+
+it("never labels a newer report with an earlier save's result", async () => {
+  sendMessage.mockResolvedValue({
+    status: "success",
+    detection,
+    endpoints: [],
+    supported: false,
+  });
+  const started = deferred<number>();
+  download.mockReturnValueOnce(started.promise);
+  ui = await mount(<DiscoverySettings />);
+  await click("진단 시작");
+  await click("파일로 저장");
+  await click("진단 시작");
+  started.resolve(1);
+  await ui.render(<DiscoverySettings />);
+  await ui.render(<DiscoverySettings />);
+  expect(ui.host.querySelector("pre.discovery-preview")).not.toBeNull();
+  expect(ui.host.querySelector(".discovery-report [role=status]")).toBeNull();
 });
