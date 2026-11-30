@@ -37,6 +37,7 @@ unidock/
 | Canvas API, pagination, course lookup | `src/api/` | GET-only; covered by src/AGENTS.md |
 | Captions / AI captions | `src/captions/` | needs `UNIDOCK_AI_CAPTIONS=1` + caption server; lecture audio is read and uploaded in the offscreen document (`entrypoints/offscreen/`) the worker owns, so it goes on after the panel closes |
 | Sequential playback | `src/playback/runtime.ts` | needs `UNIDOCK_PLAYBACK=1` |
+| School discovery (unsupported-school report) | `src/discovery/` (planned), `documentation/SCHOOL-DISCOVERY.md` | planned: lands in PR 5 behind `UNIDOCK_DISCOVERY=1`, dev builds only until its notice ships |
 | Usage stats contract | `src/analytics/`, `tests/analytics-report-contract.test.ts` | mirrored by `sounmu/unidock-server` |
 | UI screens / primitives | `entrypoints/sidepanel/screens`, `ui/` | Korean copy is test-selected |
 | Release packaging rules | `scripts/package-release.mjs` | the actual release gate |
@@ -57,7 +58,7 @@ Refs not measured (no LSP/ast-grep on this workstation; centrality from import g
 | `buildFlags` | fn | `wxt.config.ts` | - | env -> flags, lazily read |
 
 ## CONVENTIONS
-- Build variants come from env, never code branches: `UNIDOCK_PLAYBACK`, `UNIDOCK_AI_CAPTIONS` (requires `UNIDOCK_CAPTION_SERVER`, bare https origin), `UNIDOCK_STATS_SERVER`, `UNIDOCK_EXTENSION_KEY`, `UNIDOCK_RELEASE`. They become `__UNIDOCK_*__` Vite constants AND change manifest permissions/CSP.
+- Build variants come from env, never code branches: `UNIDOCK_PLAYBACK`, `UNIDOCK_AI_CAPTIONS` (requires `UNIDOCK_CAPTION_SERVER`, bare https origin), `UNIDOCK_DISCOVERY` (planned, PR 5 of documentation/SCHOOL-DISCOVERY.md), `UNIDOCK_STATS_SERVER`, `UNIDOCK_EXTENSION_KEY`, `UNIDOCK_RELEASE`. They become `__UNIDOCK_*__` Vite constants AND change manifest permissions/CSP.
 - `wxt.config.ts` reads flags lazily inside hooks (WXT loads `.env*` after module eval).
 - Untrusted input enters as `unknown` and passes `is*`/`parse*` guards.
 - Persisted state uses a serial-lane single writer (playback, analytics); MV3 worker timers must be backed by `chrome.alarms`.
@@ -71,6 +72,7 @@ Refs not measured (no LSP/ast-grep on this workstation; centrality from import g
 - Content scripts never read extension storage (`TRUSTED_CONTEXTS`); never inject MAIN-world player calls.
 - Never hand-edit `documentation/api/*`, `tests/fixtures/python-*.json`, or other pinned/generated contract artifacts; regenerate.
 - Never replace fixture placeholders with real tokens/PII.
+- School discovery runs only after the user clicks the toolbar icon on that tab (`activeTab`) and then starts it in settings. It sends same-origin GETs built from fixed per-product templates and checked by its own validator; it never widens `readUrl`, never reads cookies, never injects into the MAIN world, and keeps response shape, not values. Through PR 7 nothing leaves the browser except a file the user saves after the preview; the consented submission planned for PR 11 may ship only together with the updated privacy notice.
 - Do not move `lms.korea.ac.kr` (or the caption CDN) into required `host_permissions`; optional keeps updates from re-prompting.
 - Release builds must carry no traces of unreleased features; no hidden review/demo modes.
 - Renaming `entrypoints/lms.content.ts` or the popup content script breaks hardcoded `content-scripts/lms.js` / `lms-popup.js` paths in `src/update-notice.ts` / `src/popup-settings.ts`.
