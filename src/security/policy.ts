@@ -1,6 +1,6 @@
 import { validDate } from "../protocol";
-import { KOREA_ORIGINS } from "./origins";
-export const LMS_ORIGINS = KOREA_ORIGINS.lms;
+import { KOREA_UNIVERSITY } from "./origins";
+export const LMS_ORIGINS = KOREA_UNIVERSITY.origins.lms;
 export const LMS_MATCHES = LMS_ORIGINS.map((origin) => `${origin}/*`);
 export function allowedPage(value: string): boolean {
   try {
@@ -115,7 +115,9 @@ export function readUrl(
 export function courseUrl(value: string, origin: string): URL {
   return readUrl(value, origin, "/api/v1/courses");
 }
-export const CAPTION_MEDIA_HOST = new URL(KOREA_ORIGINS.captionMedia).hostname;
+export const CAPTION_MEDIA_HOST = new URL(
+  KOREA_UNIVERSITY.origins.captionMedia,
+).hostname;
 export const CAPTION_MEDIA_ORIGIN_PATTERN = `https://${CAPTION_MEDIA_HOST}/*`;
 // The one KU lecture media shape: a 13-hex content id under media_files,
 // optionally one profile folder deeper (module-item videos use mobile/).
