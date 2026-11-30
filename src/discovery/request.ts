@@ -9,6 +9,7 @@ export async function discoveryGet<T>(
   fetcher: typeof fetch,
   signal: AbortSignal,
   read: (response: Response) => Promise<T>,
+  accept = "application/json",
 ): Promise<T> {
   // AbortSignal.any needs Chrome 116; the extension supports 114.
   const controller = new AbortController();
@@ -21,7 +22,7 @@ export async function discoveryGet<T>(
       method: "GET",
       credentials: "same-origin",
       redirect: "manual",
-      headers: { Accept: "application/json" },
+      headers: { Accept: accept },
       signal: controller.signal,
     });
     return await read(response);

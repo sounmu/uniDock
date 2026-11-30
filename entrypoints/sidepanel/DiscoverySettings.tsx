@@ -120,8 +120,8 @@ export function DiscoverySettings() {
             <p className="row-title">LMS 진단</p>
             <p className="row-sub">
               진단할 LMS 탭에서 uniDock 아이콘을 누른 뒤 실행하세요. LMS 종류와
-              동영상 호스트만 확인하고, 과목이나 이름 같은 내용은 남기지
-              않습니다.
+              동영상 호스트를 확인하고, Canvas라면 과목·과제·공지 응답의 구조도
+              읽습니다. 과목명이나 이름 같은 값은 남기지 않습니다.
             </p>
             {outcome && (
               <p className="row-sub" role="status">

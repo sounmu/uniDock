@@ -1,6 +1,6 @@
 import { defineContentScript } from "wxt/utils/define-content-script";
 import { scan } from "../src/discovery/scan";
-import { isDiscoveryDetect } from "../src/discovery/protocol";
+import { parseDiscoveryDetect } from "../src/discovery/protocol";
 import { workerSender } from "../src/worker-sender";
 
 const LOADED = Symbol.for("unidock.discovery");
@@ -15,8 +15,10 @@ export default defineContentScript({
     Reflect.set(globalThis, LOADED, true);
     chrome.runtime.onMessage.addListener(
       (message: unknown, sender, respond) => {
-        if (!isDiscoveryDetect(message) || !workerSender(sender)) return false;
-        if (location.protocol !== "https:") {
+        const origin = parseDiscoveryDetect(message);
+        if (!origin || !workerSender(sender)) return false;
+        // A page that navigated after the worker's check gets no requests.
+        if (location.origin !== origin) {
           respond(null);
           return false;
         }
