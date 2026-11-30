@@ -95,7 +95,7 @@
 
 ### 3. 구조 수집
 
-제품별 허용 목록의 읽기 요청만 보낸다. 상한은 과목 2개, 요청 20개, 요청당 5초, 전체 30초다. 요청 URL은 탐지 결과와 고정 경로 템플릿으로 진단 모듈 안에서 만들고, `security/policy.ts`를 확장한 진단용 검증 함수를 통과해야 한다.
+제품별 허용 목록의 읽기 요청만 보낸다. 상한은 과목 2개, 요청 20개, 요청당 5초, 전체 30초다. 요청 URL은 탐지 결과와 고정 경로 템플릿으로 진단 모듈 안에서 만들고, 진단 전용 검증 함수(`src/discovery/collect.ts` `collectionUrl`)를 통과해야 한다. `security/policy.ts`의 `readUrl`은 넓히지 않는다.
 
 ### 4. 비식별화
 
@@ -164,7 +164,7 @@ E는 확장 저장소, S는 서버 저장소다. 각 PR은 앞 PR이 병합된 �
 | 3          | E        | 학교 프로필에 접근 방식(`install`/`optional`)을 두고 manifest의 `host_permissions`와 `optional_host_permissions`를 프로필에서 만든다. 학교 선택 화면과 권한 요청은 사용처가 생기는 PR 9에서 추가한다 | 설치 권한 목록이 이전과 같음, 선택 권한 학교가 설치 권한에 들어가지 않음을 테스트. manifest 비교로 재승인 창이 뜨지 않음을 확인 |
 | 4          | E        | 보고서 스키마와 비식별화 순수 함수                                                                                                                                                                   | 무작위 문자열 누출 0건 테스트, 키 치환과 구간화 테스트                                                                          |
 | 5          | E        | 제품 탐지(P0). `UNIDOCK_DISCOVERY` 빌드 플래그 추가(`wxt.config.ts` `buildFlags()`, 분기는 `entrypoints/`에서만), activeTab 주입 content script, 탐지기, 설정 화면에 결과 표시                       | 고려대에서 Canvas/LearningX로 탐지. 가짜 페이지 fixture로 Moodle, Blackboard, Brightspace, 알 수 없음 탐지 테스트               |
-| 6          | E        | Canvas 계열 구조 수집. 진단용 경로 허용 목록과 `policy.ts` 확장, 요청 상한                                                                                                                           | 허용 목록 밖 URL 거부 테스트, 상한 초과 시 중단 테스트                                                                          |
+| 6          | E        | Canvas 계열 구조 수집. 진단 전용 경로 템플릿 목록과 검증 함수(`readUrl`은 넓히지 않음), 요청 상한                                                                                                    | 허용 목록 밖 URL 거부 테스트, 상한 초과 시 중단 테스트                                                                          |
 | 7          | E        | 미리보기와 파일 저장(P1 완료)                                                                                                                                                                        | 화면을 390px, 1440px에서 확인. 저장 파일이 스키마를 통과                                                                        |
 | 테스트 1차 | 사람     | 다른 학교 친구들이 개발 빌드로 진단을 실행하고 파일을 전달                                                                                                                                           | 학교별 보고서 확보                                                                                                              |
 | 8          | E (도구) | 보고서를 타입과 합성 fixture로 바꾸는 스크립트(quicktype), 어댑터 계약 테스트 틀                                                                                                                     | 1차 보고서로 fixture 생성 성공                                                                                                  |

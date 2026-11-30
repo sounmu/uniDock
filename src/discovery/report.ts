@@ -43,11 +43,21 @@ export function isEvidenceCode(value: string): value is EvidenceCode {
 export type ProductGuess =
   "canvas" | "moodle" | "blackboard" | "brightspace" | "unknown";
 
+/** Every path template a collector may report; `:id` stands for a course. */
+export const ENDPOINT_TEMPLATES = [
+  "/api/v1/courses",
+  "/api/v1/courses/:id/assignments",
+  "/api/v1/courses/:id/modules",
+  "/api/v1/courses/:id/files",
+  "/api/v1/announcements",
+  "/api/v1/planner/items",
+] as const;
+export type EndpointTemplate = (typeof ENDPOINT_TEMPLATES)[number];
+
 export type ContentKind = "json" | "html" | "other" | "none";
 
 export interface EndpointShape {
-  /** One of the collector's fixed path templates, e.g. `/api/v1/courses`. */
-  readonly template: string;
+  readonly template: EndpointTemplate;
   readonly status: number;
   readonly contentType: ContentKind;
   readonly pagination: "link-header" | "none";
@@ -196,7 +206,6 @@ const PRODUCTS: readonly string[] = [
   "unknown",
 ];
 const CONTENT: readonly string[] = ["json", "html", "other", "none"];
-const TEMPLATE = /^\/[A-Za-z0-9_./:-]{0,200}$/;
 const HOST =
   /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
 
@@ -250,7 +259,7 @@ function validShape(value: unknown, depth = 0): boolean {
   return false;
 }
 
-function validEndpoint(value: unknown): value is EndpointShape {
+export function isEndpointShape(value: unknown): value is EndpointShape {
   return (
     record(value) &&
     exactKeys(value, [
@@ -261,7 +270,7 @@ function validEndpoint(value: unknown): value is EndpointShape {
       "shape",
     ]) &&
     typeof value.template === "string" &&
-    TEMPLATE.test(value.template) &&
+    (ENDPOINT_TEMPLATES as readonly string[]).includes(value.template) &&
     Number.isInteger(value.status) &&
     (value.status as number) >= 0 &&
     (value.status as number) <= 599 &&
@@ -301,7 +310,7 @@ export function parseDiscoveryReport(value: unknown): DiscoveryReport | null {
     !strings(origins, bareHttpsOrigin) ||
     !Array.isArray(endpoints) ||
     endpoints.length > 50 ||
-    !endpoints.every(validEndpoint) ||
+    !endpoints.every(isEndpointShape) ||
     !record(player) ||
     !exactKeys(player, ["hosts"]) ||
     !strings(player.hosts, isReportHost)

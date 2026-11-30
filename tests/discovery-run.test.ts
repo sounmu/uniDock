@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { DISCOVERY_SCRIPT, detectActiveTab } from "../src/discovery/run";
-import { discoveryDetect } from "../src/discovery/protocol";
+import {
+  discoveryDetect,
+  parseDiscoveryDetect,
+} from "../src/discovery/protocol";
 
 const URL_A = "https://lms.example.ac.kr/courses";
 const detection = {
@@ -18,7 +21,7 @@ beforeEach(() => {
   query.mockResolvedValue([{ id: 7, url: URL_A }]);
   get.mockResolvedValue({ id: 7, url: URL_A });
   executeScript.mockResolvedValue([{ documentId: "doc-1", frameId: 0 }]);
-  sendMessage.mockResolvedValue(detection);
+  sendMessage.mockResolvedValue({ detection, endpoints: [] });
   vi.stubGlobal("chrome", {
     tabs: { query, get, sendMessage },
     scripting: { executeScript },
@@ -33,6 +36,7 @@ it("injects into the top frame of the active tab and returns its detection", asy
   expect(await detectActiveTab()).toEqual({
     status: "success",
     detection,
+    endpoints: [],
     supported: false,
   });
   expect(query).toHaveBeenCalledWith({ active: true, lastFocusedWindow: true });
@@ -40,16 +44,23 @@ it("injects into the top frame of the active tab and returns its detection", asy
     target: { tabId: 7, frameIds: [0] },
     files: [DISCOVERY_SCRIPT],
   });
-  expect(sendMessage).toHaveBeenCalledWith(7, discoveryDetect, {
-    documentId: "doc-1",
-  });
+  expect(sendMessage).toHaveBeenCalledWith(
+    7,
+    discoveryDetect(detection.origins[0]!),
+    {
+      documentId: "doc-1",
+    },
+  );
 });
 
 it("marks a supported school's LMS", async () => {
   const origin = "https://mylms.korea.ac.kr";
   query.mockResolvedValue([{ id: 7, url: origin + "/" }]);
   get.mockResolvedValue({ id: 7, url: origin + "/" });
-  sendMessage.mockResolvedValue({ ...detection, origins: [origin] });
+  sendMessage.mockResolvedValue({
+    detection: { ...detection, origins: [origin] },
+    endpoints: [],
+  });
   expect(await detectActiveTab()).toMatchObject({
     status: "success",
     supported: true,
@@ -83,14 +94,18 @@ it.each([
     "a reply from another origin",
     () =>
       sendMessage.mockResolvedValue({
-        ...detection,
-        origins: ["https://other.example.ac.kr"],
+        detection: { ...detection, origins: ["https://other.example.ac.kr"] },
+        endpoints: [],
       }),
     "INVALID_RESPONSE",
   ],
   [
     "a reply carrying extra fields",
-    () => sendMessage.mockResolvedValue({ ...detection, name: "홍길동" }),
+    () =>
+      sendMessage.mockResolvedValue({
+        detection: { ...detection, name: "홍길동" },
+        endpoints: [],
+      }),
     "INVALID_RESPONSE",
   ],
   [
@@ -101,4 +116,16 @@ it.each([
 ] as const)("reports %s", async (_name, arrange, code) => {
   arrange();
   expect(await detectActiveTab()).toEqual({ status: "error", code });
+});
+
+it("names the checked origin in the detect message and accepts only that shape", () => {
+  const origin = "https://lms.example.ac.kr";
+  expect(parseDiscoveryDetect(discoveryDetect(origin))).toBe(origin);
+  for (const value of [
+    { version: 1, type: "DISCOVERY_DETECT" },
+    { ...discoveryDetect(origin), extra: 1 },
+    discoveryDetect("http://lms.example.ac.kr"),
+    discoveryDetect(origin + "/courses"),
+  ])
+    expect(parseDiscoveryDetect(value)).toBeNull();
 });

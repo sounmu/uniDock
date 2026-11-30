@@ -35,10 +35,23 @@ it("asks the worker once, shows progress, then the detected product", async () =
   expect(button?.textContent).toBe("진단 중");
   expect(button?.disabled).toBe(true);
   await ui.render(<DiscoverySettings />);
-  reply.resolve({ status: "success", detection, supported: false });
+  reply.resolve({
+    status: "success",
+    detection,
+    endpoints: [
+      {
+        template: "/api/v1/courses",
+        status: 200,
+        contentType: "json",
+        pagination: "link-header",
+        shape: "int",
+      },
+    ],
+    supported: false,
+  });
   await ui.render(<DiscoverySettings />);
   expect(status()).toBe(
-    "Moodle 기반 LMS로 보입니다. 근거 1개, 동영상 호스트 1개를 찾았습니다.",
+    "Moodle 기반 LMS로 보입니다. 근거 1개, 동영상 호스트 1개를 찾았습니다. 응답 구조 1개를 모았습니다.",
   );
   expect(button?.disabled).toBe(false);
 });
@@ -59,7 +72,7 @@ it("clears the previous result when a new diagnosis starts", async () => {
 
 it.each([
   [
-    { status: "success", detection, supported: true },
+    { status: "success", detection, endpoints: [], supported: true },
     "이미 uniDock이 지원하는 학교입니다.",
   ],
   [
@@ -70,6 +83,7 @@ it.each([
     {
       status: "success",
       detection: { ...detection, note: "x" },
+      endpoints: [],
       supported: false,
     },
     "진단 결과를 읽지 못했습니다. 다시 실행하세요.",

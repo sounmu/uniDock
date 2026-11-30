@@ -31,7 +31,10 @@ function summary(outcome: DetectOutcome): string {
     detection.product === "unknown"
       ? "LMS 종류를 알아내지 못했습니다."
       : `${PRODUCTS[detection.product]} 기반 LMS로 보입니다.`;
-  return `${product} 근거 ${detection.evidence.length}개, 동영상 호스트 ${detection.playerHosts.length}개를 찾았습니다.`;
+  const structure = outcome.endpoints.length
+    ? ` 응답 구조 ${outcome.endpoints.length}개를 모았습니다.`
+    : "";
+  return `${product} 근거 ${detection.evidence.length}개, 동영상 호스트 ${detection.playerHosts.length}개를 찾았습니다.${structure}`;
 }
 
 export function DiscoverySettings() {
@@ -67,8 +70,8 @@ export function DiscoverySettings() {
             <p className="row-title">LMS 진단</p>
             <p className="row-sub">
               진단할 LMS 탭에서 uniDock 아이콘을 누른 뒤 실행하세요. LMS 종류와
-              동영상 호스트만 확인하고, 과목이나 이름 같은 내용은 남기지
-              않습니다.
+              동영상 호스트를 확인하고, Canvas라면 과목·과제·공지 응답의 구조도
+              읽습니다. 과목명이나 이름 같은 값은 남기지 않습니다.
             </p>
             {outcome && (
               <p className="row-sub" role="status">

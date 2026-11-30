@@ -1,13 +1,10 @@
 import { schoolForLmsOrigin } from "../security/origins";
-import {
-  discoveryDetect,
-  parseDetection,
-  type DetectOutcome,
-} from "./protocol";
+import { discoveryDetect, parseScan, type DetectOutcome } from "./protocol";
 
 /** Built from `entrypoints/discovery.content.ts`; runtime-injected only. */
 export const DISCOVERY_SCRIPT = "content-scripts/discovery.js";
-const DETECT_MS = 30_000;
+/** The tab's own budget is 30 s; this leaves room for injection and the reply. */
+const DETECT_MS = 35_000;
 
 function httpsOrigin(value: string | undefined): string | null {
   if (!value) return null;
@@ -52,7 +49,7 @@ export async function detectActiveTab(): Promise<DetectOutcome> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const reply = await Promise.race([
     chrome.tabs
-      .sendMessage(tabId, discoveryDetect, { documentId })
+      .sendMessage(tabId, discoveryDetect(origin), { documentId })
       .catch(() => null),
     new Promise<"timeout">((resolve) => {
       timer = setTimeout(() => resolve("timeout"), DETECT_MS);
@@ -65,12 +62,12 @@ export async function detectActiveTab(): Promise<DetectOutcome> {
   } catch {
     return { status: "error", code: "TAB_CHANGED" };
   }
-  const detection = parseDetection(reply);
-  if (!detection || detection.origins[0] !== origin)
+  const scan = parseScan(reply);
+  if (!scan || scan.detection.origins[0] !== origin)
     return { status: "error", code: "INVALID_RESPONSE" };
   return {
     status: "success",
-    detection,
+    ...scan,
     supported: schoolForLmsOrigin(origin) !== undefined,
   };
 }

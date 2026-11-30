@@ -1,16 +1,24 @@
 import type { Detection } from "./detect";
-import { isEvidenceCode, isReportHost, type ProductGuess } from "./report";
+import {
+  isEndpointShape,
+  isEvidenceCode,
+  isReportHost,
+  type EndpointShape,
+  type ProductGuess,
+} from "./report";
 
 /** Panel -> worker: diagnose the active tab of the focused window. */
 export const discoveryDetectRequest = {
   version: 1,
   type: "DISCOVERY_DETECT_REQUEST",
 } as const;
-/** Worker -> diagnosed tab's discovery script. */
-export const discoveryDetect = {
-  version: 1,
-  type: "DISCOVERY_DETECT",
-} as const;
+/**
+ * Worker -> diagnosed tab's discovery script. It names the origin the worker
+ * checked, and the script sends nothing unless its page is still on it.
+ */
+export function discoveryDetect(origin: string) {
+  return { version: 1, type: "DISCOVERY_DETECT", origin } as const;
+}
 
 export type DetectErrorCode =
   "NO_ACCESS" | "NOT_HTTPS" | "TAB_CHANGED" | "TIMEOUT" | "INVALID_RESPONSE";
@@ -19,6 +27,7 @@ export type DetectOutcome =
   | {
       readonly status: "success";
       readonly detection: Detection;
+      readonly endpoints: readonly EndpointShape[];
       /** The diagnosed origin is already a supported school's LMS. */
       readonly supported: boolean;
     }
@@ -69,8 +78,16 @@ function httpsOrigin(value: string): boolean {
 export function isDiscoveryDetectRequest(value: unknown): boolean {
   return exact(value, discoveryDetectRequest.type);
 }
-export function isDiscoveryDetect(value: unknown): boolean {
-  return exact(value, discoveryDetect.type);
+/** The origin a well-formed detect message names, or null. */
+export function parseDiscoveryDetect(value: unknown): string | null {
+  return record(value) &&
+    Object.keys(value).length === 3 &&
+    value.version === 1 &&
+    value.type === "DISCOVERY_DETECT" &&
+    typeof value.origin === "string" &&
+    httpsOrigin(value.origin)
+    ? value.origin
+    : null;
 }
 
 export function parseDetection(value: unknown): Detection | null {
@@ -84,6 +101,26 @@ export function parseDetection(value: unknown): Detection | null {
     : null;
 }
 
+/** What the diagnosed tab answers: detection, plus Canvas structure. */
+export interface Scan {
+  readonly detection: Detection;
+  readonly endpoints: readonly EndpointShape[];
+}
+
+function endpoints(value: unknown): value is EndpointShape[] {
+  return (
+    Array.isArray(value) && value.length <= 20 && value.every(isEndpointShape)
+  );
+}
+
+export function parseScan(value: unknown): Scan | null {
+  if (!record(value) || Object.keys(value).length !== 2) return null;
+  const detection = parseDetection(value.detection);
+  return detection && endpoints(value.endpoints)
+    ? { detection, endpoints: value.endpoints }
+    : null;
+}
+
 export function parseDetectOutcome(value: unknown): DetectOutcome | null {
   if (!record(value)) return null;
   if (value.status === "error")
@@ -93,12 +130,15 @@ export function parseDetectOutcome(value: unknown): DetectOutcome | null {
       : null;
   if (
     value.status !== "success" ||
-    Object.keys(value).length !== 3 ||
+    Object.keys(value).length !== 4 ||
     typeof value.supported !== "boolean"
   )
     return null;
-  const detection = parseDetection(value.detection);
-  return detection
-    ? { status: "success", detection, supported: value.supported }
+  const scan = parseScan({
+    detection: value.detection,
+    endpoints: value.endpoints,
+  });
+  return scan
+    ? { status: "success", ...scan, supported: value.supported }
     : null;
 }

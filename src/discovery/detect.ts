@@ -1,4 +1,5 @@
 import { readJsonBounded } from "../api/body";
+import { discoveryGet } from "./request";
 import { isReportHost, type EvidenceCode, type ProductGuess } from "./report";
 
 /**
@@ -21,7 +22,6 @@ export interface Detection {
   readonly playerHosts: readonly string[];
 }
 
-const REQUEST_MS = 5_000;
 const BODY_LIMIT = 256_000;
 const MAX_HOSTS = 20;
 
@@ -89,32 +89,26 @@ async function apiEvidence(
   signal: AbortSignal,
 ): Promise<EvidenceCode | null> {
   const [code, matches] = API_EVIDENCE[path];
-  // AbortSignal.any needs Chrome 116; the extension supports 114.
-  const controller = new AbortController();
-  const abort = () => controller.abort();
-  const timer = setTimeout(abort, REQUEST_MS);
-  signal.addEventListener("abort", abort, { once: true });
   try {
-    const response = await fetcher(discoveryUrl(path, origin), {
-      method: "GET",
-      credentials: "same-origin",
-      redirect: "manual",
-      headers: { Accept: "application/json" },
-      signal: controller.signal,
-    });
-    if (
-      response.status !== 200 ||
-      !response.headers.get("content-type")?.includes("json")
-    ) {
-      await response.body?.cancel();
-      return null;
-    }
-    return matches(await readJsonBounded(response, BODY_LIMIT)) ? code : null;
+    return await discoveryGet(
+      discoveryUrl(path, origin),
+      fetcher,
+      signal,
+      async (response) => {
+        if (
+          response.status !== 200 ||
+          !response.headers.get("content-type")?.includes("json")
+        ) {
+          await response.body?.cancel();
+          return null;
+        }
+        return matches(await readJsonBounded(response, BODY_LIMIT))
+          ? code
+          : null;
+      },
+    );
   } catch {
     return null;
-  } finally {
-    clearTimeout(timer);
-    signal.removeEventListener("abort", abort);
   }
 }
 
