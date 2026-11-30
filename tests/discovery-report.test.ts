@@ -60,7 +60,7 @@ const report: DiscoveryReport = {
   schemaVersion: 1,
   extensionVersion: "0.9.0",
   createdOn: "2026-12-01",
-  product: { guess: "canvas", evidence: ["api-v1-users-self"] },
+  product: { guess: "canvas", evidence: ["canvas-api-self"] },
   origins: ["https://lms.example.ac.kr"],
   endpoints: [
     {
@@ -214,6 +214,10 @@ describe("discovery report parsing", () => {
       { ...report, createdOn: "2026-12-01T10:00:00Z" },
       { ...report, createdOn: "2026-02-30" },
       { ...report, product: { guess: "canvas", evidence: ["홍길동"] } },
+      {
+        ...report,
+        product: { guess: "canvas", evidence: ["user-2023123456"] },
+      },
       { ...report, player: { hosts: ["player.example.ac.kr/path"] } },
       {
         ...report,

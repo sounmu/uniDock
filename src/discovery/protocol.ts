@@ -1,5 +1,5 @@
 import type { Detection } from "./detect";
-import { isReportHost, type ProductGuess } from "./report";
+import { isEvidenceCode, isReportHost, type ProductGuess } from "./report";
 
 /** Panel -> worker: diagnose the active tab of the focused window. */
 export const discoveryDetectRequest = {
@@ -77,7 +77,7 @@ export function parseDetection(value: unknown): Detection | null {
   return record(value) &&
     Object.keys(value).length === 4 &&
     PRODUCTS.includes(value.product as ProductGuess) &&
-    strings(value.evidence, 10, (item) => /^[a-z0-9-]{1,40}$/.test(item)) &&
+    strings(value.evidence, 10, isEvidenceCode) &&
     strings(value.origins, 1, httpsOrigin) &&
     strings(value.playerHosts, 20, isReportHost)
     ? (value as unknown as Detection)

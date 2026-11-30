@@ -1,5 +1,5 @@
 import { readJsonBounded } from "../api/body";
-import { isReportHost, type ProductGuess } from "./report";
+import { isReportHost, type EvidenceCode, type ProductGuess } from "./report";
 
 /**
  * Runs in the diagnosed tab's isolated world. It reads the page's own DOM and
@@ -16,7 +16,7 @@ type DetectionPath = (typeof DETECTION_PATHS)[number];
 
 export interface Detection {
   readonly product: ProductGuess;
-  readonly evidence: readonly string[];
+  readonly evidence: readonly EvidenceCode[];
   readonly origins: readonly string[];
   readonly playerHosts: readonly string[];
 }
@@ -38,7 +38,7 @@ export function discoveryUrl(path: string, origin: string): URL {
   return url;
 }
 
-const DOM_EVIDENCE: readonly (readonly [string, string])[] = [
+const DOM_EVIDENCE: readonly (readonly [EvidenceCode, string])[] = [
   [
     "canvas-dom",
     '#application.ic-app, link[href*="instructure"], script[src*="instructure"]',
@@ -62,7 +62,7 @@ function record(value: unknown): value is Record<string, unknown> {
 }
 
 const API_EVIDENCE: Readonly<
-  Record<DetectionPath, readonly [string, (body: unknown) => boolean]>
+  Record<DetectionPath, readonly [EvidenceCode, (body: unknown) => boolean]>
 > = {
   "/api/v1/users/self": [
     "canvas-api-self",
@@ -87,7 +87,7 @@ async function apiEvidence(
   origin: string,
   fetcher: typeof fetch,
   signal: AbortSignal,
-): Promise<string | null> {
+): Promise<EvidenceCode | null> {
   const [code, matches] = API_EVIDENCE[path];
   // AbortSignal.any needs Chrome 116; the extension supports 114.
   const controller = new AbortController();
@@ -139,8 +139,8 @@ function playerHosts(doc: Document, origin: string): string[] {
   return [...hosts].sort();
 }
 
-function guess(evidence: readonly string[]): ProductGuess {
-  const has = (code: string) => evidence.includes(code);
+function guess(evidence: readonly EvidenceCode[]): ProductGuess {
+  const has = (code: EvidenceCode) => evidence.includes(code);
   if (has("canvas-api-self") || has("canvas-dom")) return "canvas";
   if (has("moodle-dom")) return "moodle";
   if (has("blackboard-api-version")) return "blackboard";
