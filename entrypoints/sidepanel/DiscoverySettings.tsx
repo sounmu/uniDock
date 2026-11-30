@@ -15,6 +15,7 @@ import {
   reportText,
   saveReport,
 } from "../../src/discovery/report-file";
+import { QueryGate } from "./query-gate";
 
 const PRODUCTS: Record<Exclude<ProductGuess, "unknown">, string> = {
   canvas: "Canvas",
@@ -78,8 +79,12 @@ export function DiscoverySettings() {
   const [report, setReport] = useState<DiscoveryReport | null>(null);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState("");
+  // Diagnosis and save run one at a time, so a save that finishes after a
+  // new diagnosis starts can never label the new report.
+  const [gate] = useState(() => new QueryGate());
   async function run() {
     setPending(true);
+    const lease = await gate.acquire();
     setOutcome(null);
     setReport(null);
     setSaved("");
@@ -96,18 +101,24 @@ export function DiscoverySettings() {
     } catch {
       setOutcome(INVALID);
     } finally {
+      lease.release();
       setPending(false);
     }
   }
   async function save(value: DiscoveryReport) {
     setSaving(true);
-    const ok = await saveReport(value);
-    setSaving(false);
-    setSaved(
-      ok
-        ? "다운로드 폴더의 uniDock 폴더에 보고서를 저장했습니다."
-        : "보고서를 저장하지 못했습니다. 다시 시도하세요.",
-    );
+    const lease = await gate.acquire();
+    try {
+      const ok = await saveReport(value);
+      setSaved(
+        ok
+          ? "다운로드 폴더의 uniDock 폴더로 보고서를 내려받기 시작했습니다."
+          : "보고서를 저장하지 못했습니다. 다시 시도하세요.",
+      );
+    } finally {
+      lease.release();
+      setSaving(false);
+    }
   }
   return (
     <section className="settings-group" aria-labelledby="discovery-title">

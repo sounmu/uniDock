@@ -127,7 +127,7 @@ it("previews the report for an unsupported school and saves it on request", asyn
   expect(download).toHaveBeenCalledTimes(1);
   expect(
     [...ui.host.querySelectorAll('[role="status"]')].map((n) => n.textContent),
-  ).toContain("다운로드 폴더의 uniDock 폴더에 보고서를 저장했습니다.");
+  ).toContain("다운로드 폴더의 uniDock 폴더로 보고서를 내려받기 시작했습니다.");
 });
 
 it("shows no report for a supported school", async () => {
@@ -140,4 +140,24 @@ it("shows no report for a supported school", async () => {
   ui = await mount(<DiscoverySettings />);
   await click("진단 시작");
   expect(ui.host.querySelector("pre.discovery-preview")).toBeNull();
+});
+
+it("never labels a newer report with an earlier save's result", async () => {
+  sendMessage.mockResolvedValue({
+    status: "success",
+    detection,
+    endpoints: [],
+    supported: false,
+  });
+  const started = deferred<number>();
+  download.mockReturnValueOnce(started.promise);
+  ui = await mount(<DiscoverySettings />);
+  await click("진단 시작");
+  await click("파일로 저장");
+  await click("진단 시작");
+  started.resolve(1);
+  await ui.render(<DiscoverySettings />);
+  await ui.render(<DiscoverySettings />);
+  expect(ui.host.querySelector("pre.discovery-preview")).not.toBeNull();
+  expect(ui.host.querySelector(".discovery-report [role=status]")).toBeNull();
 });
