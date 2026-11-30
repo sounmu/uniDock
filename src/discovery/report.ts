@@ -16,7 +16,8 @@ export type Shape =
   | string
   | {
       readonly kind: "array";
-      readonly count: CountBucket;
+      /** `mixed` when sampled arrays of one field fall in different buckets. */
+      readonly count: CountBucket | "mixed";
       readonly item: Shape | null;
     }
   | {
@@ -78,10 +79,34 @@ function lengthBucket(length: number): string {
 }
 
 const ISO_DATE =
-  /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/;
+  /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,9})?)?(?:Z|[+-](\d{2}):?(\d{2}))?)?$/;
+
+function calendarDay(year: number, month: number, day: number): boolean {
+  const date = new Date(0);
+  date.setUTCFullYear(year, month - 1, day);
+  return (
+    date.getUTCFullYear() === year &&
+    date.getUTCMonth() === month - 1 &&
+    date.getUTCDate() === day
+  );
+}
+
+/** A real calendar date with an in-range clock and offset, not only the syntax. */
+function isoDate(value: string): boolean {
+  const match = ISO_DATE.exec(value);
+  if (!match) return false;
+  const [, year, month, day, hour, minute, second, offsetHour, offsetMinute] =
+    match.map((part) => (part === undefined ? undefined : Number(part)));
+  return (
+    calendarDay(year!, month!, day!) &&
+    (hour === undefined || (hour < 24 && minute! < 60)) &&
+    (second === undefined || second < 60) &&
+    (offsetHour === undefined || (offsetHour <= 14 && offsetMinute! < 60))
+  );
+}
 
 function stringToken(value: string): string {
-  if (ISO_DATE.test(value)) return "iso8601";
+  if (isoDate(value)) return "iso8601";
   if (/^https?:\/\//i.test(value)) return "url";
   return lengthBucket(value.length);
 }
@@ -109,7 +134,8 @@ function merge(a: Shape, b: Shape): Shape {
     if (a.kind === "array" && b.kind === "array") {
       const item =
         a.item && b.item ? merge(a.item, b.item) : (a.item ?? b.item);
-      return { kind: "array", count: a.count, item };
+      const count = a.count === b.count ? a.count : "mixed";
+      return { kind: "array", count, item };
     }
   }
   return "mixed";
@@ -146,7 +172,7 @@ export function skeleton(value: unknown, depth = 0): Shape {
 
 const SHAPE_TOKEN =
   /^(?:null|boolean|int|float|iso8601|url|mixed|unknown|depth-limit|string\((?:0|1-10|11-50|51-200|201\+)\))(?:\|(?:null|boolean|int|float|iso8601|url|mixed|unknown|depth-limit|string\((?:0|1-10|11-50|51-200|201\+)\)))*$/;
-const COUNTS: readonly string[] = ["0", "1", "2-5", "6-20", "21+"];
+const COUNTS: readonly string[] = ["0", "1", "2-5", "6-20", "21+", "mixed"];
 const PRODUCTS: readonly string[] = [
   "canvas",
   "moodle",
@@ -248,7 +274,8 @@ export function parseDiscoveryReport(value: unknown): DiscoveryReport | null {
     typeof value.extensionVersion !== "string" ||
     !/^\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(value.extensionVersion) ||
     typeof value.createdOn !== "string" ||
-    !/^\d{4}-\d{2}-\d{2}$/.test(value.createdOn)
+    !/^\d{4}-\d{2}-\d{2}$/.test(value.createdOn) ||
+    !isoDate(value.createdOn)
   )
     return null;
   const { product, origins, endpoints, player } = value;

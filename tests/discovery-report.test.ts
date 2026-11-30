@@ -155,6 +155,36 @@ describe("discovery skeleton", () => {
     ).not.toBeNull();
   });
 
+  it("marks differing sampled array counts the same in either order", () => {
+    const mixed = { kind: "array", count: "mixed", item: "int" };
+    expect(skeleton([[], [1]])).toEqual({
+      kind: "array",
+      count: "2-5",
+      item: mixed,
+    });
+    expect(skeleton([[1], []])).toEqual(skeleton([[], [1]]));
+    const endpoint = { ...report.endpoints[0], shape: skeleton([[], [1]]) };
+    expect(
+      parseDiscoveryReport({ ...report, endpoints: [endpoint] }),
+    ).not.toBeNull();
+  });
+
+  it("reads only real calendar dates and clock times as iso8601", () => {
+    expect(
+      ["2028-02-29", "2026-12-01T23:59:59.5+09:00", "2026-12-01 09:00"].map(
+        skeleton,
+      ),
+    ).toEqual(["iso8601", "iso8601", "iso8601"]);
+    expect(
+      [
+        "2026-02-30",
+        "2027-02-29",
+        "2026-02-30T25:61:00Z",
+        "2026-12-01T10:00+15:00",
+      ].map(skeleton),
+    ).not.toContain("iso8601");
+  });
+
   it("stops at a fixed depth and buckets counts", () => {
     let deep: unknown = 1;
     for (let index = 0; index < 20; index++) deep = [deep];
@@ -182,6 +212,7 @@ describe("discovery report parsing", () => {
       { ...report, origins: ["https://lms.example.ac.kr/courses/1"] },
       { ...report, origins: ["http://lms.example.ac.kr"] },
       { ...report, createdOn: "2026-12-01T10:00:00Z" },
+      { ...report, createdOn: "2026-02-30" },
       { ...report, product: { guess: "canvas", evidence: ["홍길동"] } },
       { ...report, player: { hosts: ["player.example.ac.kr/path"] } },
       {
