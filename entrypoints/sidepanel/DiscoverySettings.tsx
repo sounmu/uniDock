@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 import {
   discoveryDetectRequest,
   parseDetectOutcome,
@@ -45,6 +45,24 @@ function summary(outcome: DetectOutcome): string {
     : "";
   return `${product} 근거 ${detection.evidence.length}개, 동영상 호스트 ${detection.playerHosts.length}개를 찾았습니다.${structure}`;
 }
+
+// Inline so builds without UNIDOCK_DISCOVERY carry no trace of it; a CSS
+// import would stay in the shared stylesheet.
+const PREVIEW_STYLE: CSSProperties = {
+  flex: "1 1 100%",
+  maxHeight: "16rem",
+  margin: 0,
+  padding: "var(--space-3)",
+  overflow: "auto",
+  borderRadius: "var(--r-md)",
+  background: "var(--neutral-wash)",
+  color: "var(--ink)",
+  fontFamily: "inherit",
+  fontSize: "var(--fs-xs)",
+  lineHeight: "var(--lh-body)",
+  whiteSpace: "pre-wrap",
+  overflowWrap: "anywhere",
+};
 
 const INVALID: DetectOutcome = { status: "error", code: "INVALID_RESPONSE" };
 
@@ -147,6 +165,7 @@ export function DiscoverySettings() {
             </div>
             <pre
               className="discovery-preview"
+              style={PREVIEW_STYLE}
               tabIndex={0}
               aria-labelledby="discovery-report-title"
             >
