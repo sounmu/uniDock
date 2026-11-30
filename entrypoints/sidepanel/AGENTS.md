@@ -22,7 +22,7 @@ Earned its file with a score of about 16: 40 root files (20 TSX, 16 TS) and two 
 | Assignment and item lists | `ItemResults.tsx`, `ResultList.tsx`, `PagedList.tsx`, `ItemDetail.tsx` |
 | Usage stats opt-out and notice | `analytics.ts`, `useAnalytics.ts`, `AnalyticsSettings.tsx` |
 | Local data wipe, LMS popup auto-close, update badge | `LocalDataSettings.tsx`, `PopupSettings.tsx`, `UpdateNotice.tsx` (links `updates.html`) |
-| School discovery (dev builds, `__UNIDOCK_DISCOVERY__`) | `DiscoverySettings.tsx` sends `DISCOVERY_DETECT_REQUEST` to the worker; it never touches the LMS tab itself |
+| School discovery (dev builds, `__UNIDOCK_DISCOVERY__`) | `DiscoverySettings.tsx` sends `DISCOVERY_DETECT_REQUEST` to the worker (it never touches the LMS tab itself), previews the schema-checked report and saves exactly that text with `src/discovery/report-file.ts` |
 | Panel navigation and back stack | `usePanelNavigation.ts` |
 | Visual tokens, radius/spacing scale | `style.css` (~1960 lines, documents its token system at the top) |
 

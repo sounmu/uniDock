@@ -5,7 +5,16 @@ import {
   type DetectErrorCode,
   type DetectOutcome,
 } from "../../src/discovery/protocol";
-import type { ProductGuess } from "../../src/discovery/report";
+import {
+  buildReport,
+  type DiscoveryReport,
+  type ProductGuess,
+} from "../../src/discovery/report";
+import {
+  localDay,
+  reportText,
+  saveReport,
+} from "../../src/discovery/report-file";
 
 const PRODUCTS: Record<Exclude<ProductGuess, "unknown">, string> = {
   canvas: "Canvas",
@@ -37,26 +46,49 @@ function summary(outcome: DetectOutcome): string {
   return `${product} 근거 ${detection.evidence.length}개, 동영상 호스트 ${detection.playerHosts.length}개를 찾았습니다.${structure}`;
 }
 
+const INVALID: DetectOutcome = { status: "error", code: "INVALID_RESPONSE" };
+
+/** Unsupported schools get a report; null when it would fail the schema. */
+function reportFor(outcome: DetectOutcome): DiscoveryReport | null {
+  if (outcome.status !== "success" || outcome.supported) return null;
+  return buildReport(outcome, chrome.runtime.getManifest().version, localDay());
+}
+
 export function DiscoverySettings() {
   const [pending, setPending] = useState(false);
   const [outcome, setOutcome] = useState<DetectOutcome | null>(null);
+  const [report, setReport] = useState<DiscoveryReport | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState("");
   async function run() {
     setPending(true);
+    setReport(null);
+    setSaved("");
     try {
       const reply: unknown = await chrome.runtime.sendMessage(
         discoveryDetectRequest,
       );
-      setOutcome(
-        parseDetectOutcome(reply) ?? {
-          status: "error",
-          code: "INVALID_RESPONSE",
-        },
-      );
+      let next = parseDetectOutcome(reply) ?? INVALID;
+      const built = reportFor(next);
+      if (next.status === "success" && !next.supported && !built)
+        next = INVALID;
+      setOutcome(next);
+      setReport(built);
     } catch {
-      setOutcome({ status: "error", code: "INVALID_RESPONSE" });
+      setOutcome(INVALID);
     } finally {
       setPending(false);
     }
+  }
+  async function save(value: DiscoveryReport) {
+    setSaving(true);
+    const ok = await saveReport(value);
+    setSaving(false);
+    setSaved(
+      ok
+        ? "다운로드 폴더의 uniDock 폴더에 보고서를 저장했습니다."
+        : "보고서를 저장하지 못했습니다. 다시 시도하세요.",
+    );
   }
   return (
     <section className="settings-group" aria-labelledby="discovery-title">
@@ -88,6 +120,40 @@ export function DiscoverySettings() {
             </button>
           </div>
         </div>
+        {report && (
+          <div className="settings-row discovery-report">
+            <div className="row-text">
+              <p className="row-title" id="discovery-report-title">
+                보고서 미리보기
+              </p>
+              <p className="row-sub">
+                파일에는 아래 내용만 들어갑니다. 과목명, 이름, 학번 같은 값은
+                들어 있지 않습니다.
+              </p>
+              {saved && (
+                <p className="row-sub" role="status">
+                  {saved}
+                </p>
+              )}
+            </div>
+            <div className="row-actions">
+              <button
+                className="btn-secondary"
+                disabled={saving}
+                onClick={() => void save(report)}
+              >
+                파일로 저장
+              </button>
+            </div>
+            <pre
+              className="discovery-preview"
+              tabIndex={0}
+              aria-labelledby="discovery-report-title"
+            >
+              {reportText(report)}
+            </pre>
+          </div>
+        )}
       </div>
     </section>
   );
