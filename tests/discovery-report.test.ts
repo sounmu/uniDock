@@ -7,6 +7,7 @@ import {
   skeleton,
   type DiscoveryReport,
 } from "../src/discovery/report";
+import { FIELD_NAMES } from "../src/discovery/fields";
 
 // Small seeded generator so the leak test is the same on every run.
 function random(seed: number) {
@@ -93,7 +94,7 @@ describe("discovery skeleton", () => {
         due_at: "2026-12-01T14:59:59Z",
         html_url: "https://lms.example.ac.kr/courses/7",
         locked: false,
-        note: null,
+        description: null,
         items: [{ id: 1 }, { id: 2, title: "x" }],
       }),
     ).toEqual({
@@ -105,7 +106,7 @@ describe("discovery skeleton", () => {
         due_at: "iso8601",
         html_url: "url",
         locked: "boolean",
-        note: "null",
+        description: "null",
         items: {
           kind: "array",
           count: "2-5",
@@ -118,13 +119,40 @@ describe("discovery skeleton", () => {
     });
   });
 
-  it("collapses key names that could carry text", () => {
-    const shape = skeleton({ 홍길동: 1, "two words": "x", ok_key: true });
+  it("keeps only known field names as keys", () => {
+    const input = JSON.parse(
+      '{"홍길동":1,"two words":"x","2026123456":2,"johnsmith":"y",' +
+        '"eyJhbGciOiJIUzI1NiJ9":3,"constructor":"z","__proto__":4,"id":true}',
+    );
+    const shape = skeleton(input);
     expect(shape).toEqual({
       kind: "object",
-      fields: { [OTHER_KEY]: "int|string(1-10)", ok_key: "boolean" },
+      fields: { [OTHER_KEY]: "int|string(1-10)", id: "boolean" },
     });
-    expect(JSON.stringify(shape)).not.toContain("홍길동");
+    const output = JSON.stringify(shape);
+    for (const key of [
+      "홍길동",
+      "2026123456",
+      "johnsmith",
+      "eyJhbGci",
+      "constructor",
+      "__proto__",
+    ])
+      expect(output).not.toContain(key);
+  });
+
+  it("accepts the merged shape of items that use every known field", () => {
+    const names = [...FIELD_NAMES];
+    const third = Math.ceil(names.length / 3);
+    const items = [0, 1, 2].map((part) =>
+      Object.fromEntries(
+        names.slice(part * third, (part + 1) * third).map((name) => [name, 1]),
+      ),
+    );
+    const endpoint = { ...report.endpoints[0], shape: skeleton(items) };
+    expect(
+      parseDiscoveryReport({ ...report, endpoints: [endpoint] }),
+    ).not.toBeNull();
   });
 
   it("stops at a fixed depth and buckets counts", () => {

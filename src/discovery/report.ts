@@ -1,9 +1,11 @@
+import { FIELD_NAMES } from "./fields";
+
 /**
  * School discovery report: what an unsupported school's LMS looks like,
  * without any of its values. See documentation/SCHOOL-DISCOVERY.md.
  *
- * Every string in a report is either one of the fixed tokens below, a key
- * name that passed `KEY`, an origin, or a host name. Response values never
+ * Every string in a report is either one of the fixed tokens below, a field
+ * name from `FIELD_NAMES`, an origin, or a host name. Response values never
  * reach it: `skeleton` replaces them with type tokens.
  */
 
@@ -51,11 +53,11 @@ export interface DiscoveryReport {
   readonly player: { readonly hosts: readonly string[] };
 }
 
-const KEY = /^[A-Za-z0-9_]{1,64}$/;
-/** Field names that fail `KEY` (non-ASCII, spaces, too long) collapse here. */
+/** Every key that is not a known structural field name collapses here. */
 export const OTHER_KEY = "<key>";
 const MAX_DEPTH = 8;
 const MAX_FIELDS = 200;
+const MAX_ENTRIES = 1000;
 const ARRAY_SAMPLE = 3;
 export const DEPTH_LIMIT = "depth-limit";
 
@@ -84,6 +86,13 @@ function stringToken(value: string): string {
   return lengthBucket(value.length);
 }
 
+/** Adds or merges one field, keeping at most `MAX_FIELDS` distinct names. */
+function addField(fields: Map<string, Shape>, key: string, shape: Shape) {
+  const current = fields.get(key);
+  if (current !== undefined) fields.set(key, merge(current, shape));
+  else if (fields.size < MAX_FIELDS) fields.set(key, shape);
+}
+
 /** Two shapes of one field across array items, as one shape. */
 function merge(a: Shape, b: Shape): Shape {
   if (typeof a === "string" && typeof b === "string") {
@@ -92,11 +101,10 @@ function merge(a: Shape, b: Shape): Shape {
   }
   if (typeof a === "object" && typeof b === "object" && a.kind === b.kind) {
     if (a.kind === "object" && b.kind === "object") {
-      const fields: Record<string, Shape> = { ...a.fields };
+      const fields = new Map(Object.entries(a.fields));
       for (const [key, shape] of Object.entries(b.fields))
-        fields[key] =
-          key in fields ? merge(fields[key] as Shape, shape) : shape;
-      return { kind: "object", fields };
+        addField(fields, key, shape);
+      return { kind: "object", fields: Object.fromEntries(fields) };
     }
     if (a.kind === "array" && b.kind === "array") {
       const item =
@@ -124,14 +132,14 @@ export function skeleton(value: unknown, depth = 0): Shape {
     return { kind: "array", count: countBucket(value.length), item };
   }
   if (typeof value === "object") {
-    const fields: Record<string, Shape> = {};
-    for (const [key, field] of Object.entries(value).slice(0, MAX_FIELDS)) {
-      const name = KEY.test(key) ? key : OTHER_KEY;
-      const shape = skeleton(field, depth + 1);
-      fields[name] =
-        name in fields ? merge(fields[name] as Shape, shape) : shape;
-    }
-    return { kind: "object", fields };
+    const fields = new Map<string, Shape>();
+    for (const [key, field] of Object.entries(value).slice(0, MAX_ENTRIES))
+      addField(
+        fields,
+        FIELD_NAMES.has(key) ? key : OTHER_KEY,
+        skeleton(field, depth + 1),
+      );
+    return { kind: "object", fields: Object.fromEntries(fields) };
   }
   return "unknown";
 }
@@ -190,7 +198,8 @@ function validShape(value: unknown, depth = 0): boolean {
       return false;
     return Object.entries(fields).every(
       ([key, shape]) =>
-        (KEY.test(key) || key === OTHER_KEY) && validShape(shape, depth + 1),
+        (FIELD_NAMES.has(key) || key === OTHER_KEY) &&
+        validShape(shape, depth + 1),
     );
   }
   return false;
