@@ -1,0 +1,182 @@
+import { describe, expect, it } from "vitest";
+import {
+  countBucket,
+  DEPTH_LIMIT,
+  OTHER_KEY,
+  parseDiscoveryReport,
+  skeleton,
+  type DiscoveryReport,
+} from "../src/discovery/report";
+
+// Small seeded generator so the leak test is the same on every run.
+function random(seed: number) {
+  let state = seed >>> 0;
+  return () => {
+    state = (state * 1664525 + 1013904223) >>> 0;
+    return state / 2 ** 32;
+  };
+}
+
+const SECRETS = [
+  "홍길동",
+  "자료구조 3주차 과제",
+  "2023123456",
+  "student@korea.ac.kr",
+  "eyJhbGciOiJIUzI1NiJ9.e30.c2lnbmF0dXJl",
+  "https://lms.example.ac.kr/courses/123/files/강의자료.pdf?verifier=abc",
+  "/courses/123/files/456",
+  "sesskey=Q2w3E4r5T6",
+];
+
+function randomValue(
+  next: () => number,
+  depth: number,
+  seen: string[],
+): unknown {
+  const pick = next();
+  if (depth > 3 || pick < 0.45) {
+    const value =
+      next() < 0.5
+        ? (SECRETS[Math.floor(next() * SECRETS.length)] as string)
+        : `v${Math.floor(next() * 1e9).toString(36)}-${depth}`;
+    seen.push(value);
+    return value;
+  }
+  if (pick < 0.55) return Math.floor(next() * 1000);
+  if (pick < 0.6) return next() < 0.5;
+  if (pick < 0.65) return null;
+  if (pick < 0.8)
+    return Array.from({ length: Math.floor(next() * 6) }, () =>
+      randomValue(next, depth + 1, seen),
+    );
+  const object: Record<string, unknown> = {};
+  for (let index = 0; index < 1 + Math.floor(next() * 5); index++)
+    object[`field_${index}`] = randomValue(next, depth + 1, seen);
+  return object;
+}
+
+const report: DiscoveryReport = {
+  schemaVersion: 1,
+  extensionVersion: "0.9.0",
+  createdOn: "2026-12-01",
+  product: { guess: "canvas", evidence: ["api-v1-users-self"] },
+  origins: ["https://lms.example.ac.kr"],
+  endpoints: [
+    {
+      template: "/api/v1/courses",
+      status: 200,
+      contentType: "json",
+      pagination: "link-header",
+      shape: skeleton([{ id: 1, name: "자료구조", start_at: null }]),
+    },
+  ],
+  player: { hosts: ["player.example.ac.kr"] },
+};
+
+describe("discovery skeleton", () => {
+  it("never carries an input string value into its output", () => {
+    for (let seed = 1; seed <= 200; seed++) {
+      const seen: string[] = [];
+      const input = randomValue(random(seed), 0, seen);
+      const output = JSON.stringify(skeleton(input));
+      for (const value of seen) expect(output).not.toContain(value);
+      for (const secret of SECRETS) expect(output).not.toContain(secret);
+    }
+  });
+
+  it("keeps structure and type tokens", () => {
+    expect(
+      skeleton({
+        id: 7,
+        score: 9.5,
+        name: "자료구조",
+        due_at: "2026-12-01T14:59:59Z",
+        html_url: "https://lms.example.ac.kr/courses/7",
+        locked: false,
+        note: null,
+        items: [{ id: 1 }, { id: 2, title: "x" }],
+      }),
+    ).toEqual({
+      kind: "object",
+      fields: {
+        id: "int",
+        score: "float",
+        name: "string(1-10)",
+        due_at: "iso8601",
+        html_url: "url",
+        locked: "boolean",
+        note: "null",
+        items: {
+          kind: "array",
+          count: "2-5",
+          item: {
+            kind: "object",
+            fields: { id: "int", title: "string(1-10)" },
+          },
+        },
+      },
+    });
+  });
+
+  it("collapses key names that could carry text", () => {
+    const shape = skeleton({ 홍길동: 1, "two words": "x", ok_key: true });
+    expect(shape).toEqual({
+      kind: "object",
+      fields: { [OTHER_KEY]: "int|string(1-10)", ok_key: "boolean" },
+    });
+    expect(JSON.stringify(shape)).not.toContain("홍길동");
+  });
+
+  it("stops at a fixed depth and buckets counts", () => {
+    let deep: unknown = 1;
+    for (let index = 0; index < 20; index++) deep = [deep];
+    expect(JSON.stringify(skeleton(deep))).toContain(DEPTH_LIMIT);
+    expect([0, 1, 3, 20, 21].map(countBucket)).toEqual([
+      "0",
+      "1",
+      "2-5",
+      "6-20",
+      "21+",
+    ]);
+  });
+});
+
+describe("discovery report parsing", () => {
+  it("accepts a report built from skeletons", () => {
+    expect(parseDiscoveryReport(JSON.parse(JSON.stringify(report)))).toEqual(
+      report,
+    );
+  });
+
+  it("rejects values hidden anywhere in a report", () => {
+    const tampered = [
+      { ...report, note: "홍길동" },
+      { ...report, origins: ["https://lms.example.ac.kr/courses/1"] },
+      { ...report, origins: ["http://lms.example.ac.kr"] },
+      { ...report, createdOn: "2026-12-01T10:00:00Z" },
+      { ...report, product: { guess: "canvas", evidence: ["홍길동"] } },
+      { ...report, player: { hosts: ["player.example.ac.kr/path"] } },
+      {
+        ...report,
+        endpoints: [{ ...report.endpoints[0], shape: "자료구조" }],
+      },
+      {
+        ...report,
+        endpoints: [
+          {
+            ...report.endpoints[0],
+            shape: { kind: "object", fields: { 홍길동: "int" } },
+          },
+        ],
+      },
+      {
+        ...report,
+        endpoints: [
+          { ...report.endpoints[0], template: "/courses/1?name=홍길동" },
+        ],
+      },
+    ];
+    for (const value of tampered)
+      expect(parseDiscoveryReport(value)).toBeNull();
+  });
+});
