@@ -17,7 +17,7 @@ const executeScript = vi.fn();
 beforeEach(() => {
   query.mockResolvedValue([{ id: 7, url: URL_A }]);
   get.mockResolvedValue({ id: 7, url: URL_A });
-  executeScript.mockResolvedValue([]);
+  executeScript.mockResolvedValue([{ documentId: "doc-1", frameId: 0 }]);
   sendMessage.mockResolvedValue(detection);
   vi.stubGlobal("chrome", {
     tabs: { query, get, sendMessage },
@@ -40,7 +40,9 @@ it("injects into the top frame of the active tab and returns its detection", asy
     target: { tabId: 7, frameIds: [0] },
     files: [DISCOVERY_SCRIPT],
   });
-  expect(sendMessage).toHaveBeenCalledWith(7, discoveryDetect, { frameId: 0 });
+  expect(sendMessage).toHaveBeenCalledWith(7, discoveryDetect, {
+    documentId: "doc-1",
+  });
 });
 
 it("marks a supported school's LMS", async () => {
@@ -59,6 +61,11 @@ it.each([
   [
     "a refused injection",
     () => executeScript.mockRejectedValue(new Error("Cannot access")),
+    "NO_ACCESS",
+  ],
+  [
+    "an injection without a document id",
+    () => executeScript.mockResolvedValue([]),
     "NO_ACCESS",
   ],
   [

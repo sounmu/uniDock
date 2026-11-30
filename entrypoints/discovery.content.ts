@@ -1,7 +1,7 @@
 import { defineContentScript } from "wxt/utils/define-content-script";
 import { detect } from "../src/discovery/detect";
 import { isDiscoveryDetect } from "../src/discovery/protocol";
-import { workerSender } from "../src/playback/bridge";
+import { workerSender } from "../src/worker-sender";
 
 const LOADED = Symbol.for("unidock.discovery");
 

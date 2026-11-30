@@ -36,18 +36,23 @@ export async function detectActiveTab(): Promise<DetectOutcome> {
   const origin = httpsOrigin(tab.url);
   if (!origin) return { status: "error", code: "NOT_HTTPS" };
   const tabId = tab.id;
+  let documentId: string | undefined;
   try {
-    await chrome.scripting.executeScript({
+    const [injected] = await chrome.scripting.executeScript({
       target: { tabId, frameIds: [0] },
       files: [DISCOVERY_SCRIPT],
     });
+    documentId = injected?.documentId;
   } catch {
     return { status: "error", code: "NO_ACCESS" };
   }
+  // The request goes to the exact document that was injected, so a page that
+  // replaced it in the meantime never runs the probes.
+  if (!documentId) return { status: "error", code: "NO_ACCESS" };
   let timer: ReturnType<typeof setTimeout> | undefined;
   const reply = await Promise.race([
     chrome.tabs
-      .sendMessage(tabId, discoveryDetect, { frameId: 0 })
+      .sendMessage(tabId, discoveryDetect, { documentId })
       .catch(() => null),
     new Promise<"timeout">((resolve) => {
       timer = setTimeout(() => resolve("timeout"), DETECT_MS);

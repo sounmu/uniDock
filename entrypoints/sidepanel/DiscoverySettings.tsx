@@ -39,6 +39,7 @@ export function DiscoverySettings() {
   const [outcome, setOutcome] = useState<DetectOutcome | null>(null);
   async function run() {
     setPending(true);
+    setOutcome(null);
     try {
       const reply: unknown = await chrome.runtime.sendMessage(
         discoveryDetectRequest,

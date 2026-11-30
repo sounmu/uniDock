@@ -118,13 +118,14 @@ async function apiEvidence(
   }
 }
 
-function playerHosts(doc: Document, origin: string): string[] {
+function playerHosts(doc: Document): string[] {
   const hosts = new Set<string>();
   for (const element of doc.querySelectorAll<HTMLElement>(
     "iframe[src], video[src], source[src], embed[src]",
   )) {
     try {
-      const url = new URL(element.getAttribute("src") ?? "", origin);
+      // The document base, so a <base href> is honored as the browser does.
+      const url = new URL(element.getAttribute("src") ?? "", doc.baseURI);
       const host = url.hostname.toLowerCase();
       if (
         (url.protocol === "https:" || url.protocol === "http:") &&
@@ -141,7 +142,8 @@ function playerHosts(doc: Document, origin: string): string[] {
 
 function guess(evidence: readonly EvidenceCode[]): ProductGuess {
   const has = (code: EvidenceCode) => evidence.includes(code);
-  if (has("canvas-api-self") || has("canvas-dom")) return "canvas";
+  if (has("canvas-api-self") || has("canvas-dom") || has("learningx-link"))
+    return "canvas";
   if (has("moodle-dom")) return "moodle";
   if (has("blackboard-api-version")) return "blackboard";
   if (has("brightspace-api-versions") || has("brightspace-dom"))
@@ -167,6 +169,6 @@ export async function detect(
     product: guess(evidence),
     evidence,
     origins: [origin],
-    playerHosts: playerHosts(doc, origin),
+    playerHosts: playerHosts(doc),
   };
 }
