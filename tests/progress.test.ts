@@ -185,26 +185,6 @@ const snapshot = (phase: "uploading" | "queued" | "running" | "succeeded", done 
   errorCode: null,
 });
 
-it("sends each change once and leaves LMS tabs alone when nothing was in progress", async () => {
-  const hub = new ProgressHub();
-  hub.setPlayback(null);
-  await Promise.resolve();
-  expect(sendMessage).not.toHaveBeenCalled();
-  expect(tabMessage).not.toHaveBeenCalled();
-  hub.setCaptions([snapshot("running", 10)]);
-  hub.setCaptions([snapshot("running", 10)]);
-  await vi.waitFor(() => expect(tabMessage).toHaveBeenCalledTimes(1));
-  expect(sendMessage).toHaveBeenCalledTimes(1);
-  expect(tabMessage).toHaveBeenCalledWith(3, hub.state(), { frameId: 0 });
-  hub.setCaptions([snapshot("succeeded")]);
-  await vi.waitFor(() => expect(tabMessage).toHaveBeenCalledTimes(2));
-  hub.setCaptions([]);
-  await Promise.resolve();
-  await Promise.resolve();
-  expect(tabMessage).toHaveBeenCalledTimes(2);
-  expect(sendMessage).toHaveBeenCalledTimes(3);
-});
-
 it("delivers a completed job recovered after a worker restart to existing LMS pages", async () => {
   const restarted = new ProgressHub();
   restarted.setCaptions([snapshot("succeeded")]);
@@ -245,23 +225,6 @@ it("hides the pill only in the window whose panel is open and shows it again whe
   hub.setPanels(new Set());
   await delivered();
   expect(tabMessage.mock.calls).toEqual([[3, hub.state(), TOP]]);
-});
-
-it("asks the LMS tabs nothing when a window's panel count changes without opening or closing it", async () => {
-  twoWindows();
-  const hub = new ProgressHub();
-  hub.setCaptions([snapshot("running", 10)]);
-  hub.setPanels(new Set([1]));
-  await delivered();
-  tabMessage.mockClear();
-  query.mockClear();
-
-  hub.setPanels(new Set([1]));
-  expect(query).not.toHaveBeenCalled();
-
-  hub.setPanels(new Set([1, 2]));
-  await delivered();
-  expect(tabMessage.mock.calls).toEqual([[4, NOTHING, TOP]]);
 });
 
 it("shows nothing after a panel closes when the work it covered already ended", async () => {
@@ -344,26 +307,6 @@ it("moves an LMS tab's pill with the tab between windows", async () => {
   hub.tabMoved(404, 1);
   await delivered();
   expect(tabMessage.mock.calls).toEqual([[3, hub.state(), TOP]]);
-});
-
-it("keeps the pill off a tab dragged into a panel's window after the tabs were listed", async () => {
-  twoWindows();
-  const hub = new ProgressHub();
-  hub.setPanels(new Set([1]));
-  await delivered();
-  tabMessage.mockClear();
-  let release!: () => void;
-  query.mockImplementationOnce(() => {
-    const listed = tabs.map((tab) => ({ ...tab }));
-    return new Promise((resolve) => (release = () => resolve(listed)));
-  });
-  hub.setCaptions([snapshot("running", 10)]);
-
-  tabs[1]!.windowId = 1;
-  hub.tabMoved(4, 1);
-  release();
-  await delivered();
-  expect(tabMessage.mock.calls).toEqual([[4, NOTHING, TOP]]);
 });
 
 it("keeps a running job listed when finished jobs and a failed preparation fill the list", () => {

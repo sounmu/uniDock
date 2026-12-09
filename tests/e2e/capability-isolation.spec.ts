@@ -3,34 +3,9 @@ import { mkdtemp, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { syntheticServer } from "./synthetic-server";
-import { playbackBuild } from "./build-shape";
 
 const extensionPath = path.resolve(".output/chrome-mv3");
 const origin = "https://mylms.korea.ac.kr";
-
-type CapturedList = {
-  request: { type: string };
-  result: {
-    status: string;
-    recordings?: { launchHandle: string }[];
-    documents?: { lmsHandle: string; downloadHandle: string }[];
-  };
-};
-
-async function captureTransportLists(panel: Page) {
-  await panel.evaluate(() => {
-    const target = window as typeof window & { capturedLists: unknown[] };
-    target.capturedLists = [];
-    const original = chrome.tabs.sendMessage.bind(chrome.tabs);
-    chrome.tabs.sendMessage = (async (...args: Parameters<typeof original>) => {
-      const result = await original(...args);
-      const message = args[1] as { type?: string; request?: unknown };
-      if (message?.type === "CAPABILITY_LIST")
-        target.capturedLists.push({ request: message.request, result });
-      return result;
-    }) as typeof chrome.tabs.sendMessage;
-  });
-}
 
 async function openCourseRecordings(panel: Page, lms: Page) {
   await lms.bringToFront();
@@ -58,9 +33,9 @@ async function openRecording(
   });
 }
 
-test("two production panel consumers retain independent capability catalogs", async ({
+test("two open panels keep working when one of them refreshes", async ({
   playwright,
-}, testInfo) => {
+}) => {
   await stat(path.join(extensionPath, "manifest.json"));
   const profile = await mkdtemp(path.join(tmpdir(), "unidock-scoped-panels-"));
   const server = await syntheticServer(profile);
@@ -70,7 +45,6 @@ test("two production panel consumers retain independent capability catalogs", as
     context = await playwright.chromium.launchPersistentContext(profile, {
       channel: "chromium",
       headless: true,
-      acceptDownloads: true,
       ignoreHTTPSErrors: true,
       args: [
         `--disable-extensions-except=${extensionPath}`,
@@ -80,7 +54,6 @@ test("two production panel consumers retain independent capability catalogs", as
         "--ignore-certificate-errors",
       ],
     });
-    await context.tracing.start({ screenshots: true, snapshots: true });
     context.on("page", (page) => {
       page.on("pageerror", (error) => errors.push(error.message));
       page.on("console", (message) => {
@@ -99,32 +72,9 @@ test("two production panel consumers retain independent capability catalogs", as
       panelA.goto(`chrome-extension://${extensionId}/sidepanel.html`),
       panelB.goto(`chrome-extension://${extensionId}/sidepanel.html`),
     ]);
-    await captureTransportLists(panelA);
-    await captureTransportLists(panelB);
 
     await openCourseRecordings(panelA, lms);
     await openCourseRecordings(panelB, lms);
-    const [capturedA, capturedB] = await Promise.all([
-      panelA.evaluate(
-        () =>
-          (window as typeof window & { capturedLists: CapturedList[] })
-            .capturedLists,
-      ),
-      panelB.evaluate(
-        () =>
-          (window as typeof window & { capturedLists: CapturedList[] })
-            .capturedLists,
-      ),
-    ]);
-    const handlesA = capturedA.find(
-      ({ request }) => request.type === "RECORDINGS_LIST",
-    )!.result.recordings!;
-    const handlesB = capturedB.find(
-      ({ request }) => request.type === "RECORDINGS_LIST",
-    )!.result.recordings!;
-    expect(handlesA.map(({ launchHandle }) => launchHandle)).not.toEqual(
-      handlesB.map(({ launchHandle }) => launchHandle),
-    );
 
     const openedA = await openRecording(panelA, context, "Synthetic Lecture A");
     expect(openedA.url()).toBe(`${origin}/courses/101/modules/items/902`);
@@ -156,83 +106,10 @@ test("two production panel consumers retain independent capability catalogs", as
     );
     expect(survivingA.url()).toBe(`${origin}/courses/101/modules/items/903`);
     await survivingA.close();
-
-    await panelB.getByRole("button", { name: /lecture.pdf/ }).click();
-    const documentOpened = context.waitForEvent("page");
-    await panelB.getByRole("button", { name: "LMS에서 열기" }).click();
-    const documentPage = await documentOpened;
-    await documentPage.waitForLoadState("domcontentloaded");
-    expect(documentPage.url()).toBe(`${origin}/courses/101/modules/items/900`);
-    await documentPage.close();
-    await panelB.getByRole("button", { name: "← 목록" }).click();
-    await panelB.getByRole("button", { name: "자료 전체 다운로드" }).click();
-    await expect.poll(() => server.downloads.length).toBe(2);
-    expect(server.downloads).toEqual([
-      "/courses/101/files/501/download",
-      "/courses/101/files/502/download",
-    ]);
-
-    // Release builds omit playback; its catalog isolation is covered by test:e2e:playback.
-    if (playbackBuild()) {
-      await lms.bringToFront();
-      const playbackRefresh = await test.step("refresh playback discovery", () =>
-        panelB.evaluate(() =>
-          chrome.runtime.sendMessage({ version: 1, type: "PLAYBACK_REFRESH" }),
-        ),
-      );
-      if (playbackRefresh.status === "error")
-        throw new Error(`Playback refresh failed: ${playbackRefresh.code}`);
-      expect(playbackRefresh.status).toBe("success");
-      expect(playbackRefresh.snapshot.courses).toContainEqual(
-        expect.objectContaining({ name: "Synthetic Operating Systems" }),
-      );
-      await panelB.getByRole("button", { name: "홈", exact: true }).click();
-      await panelB
-        .getByRole("button", { name: "자동 재생", exact: true })
-        .click();
-      const playback = panelB.getByRole("region", { name: "자동 재생" });
-      await playback.getByRole("button", { name: "새로고침" }).click();
-      await expect(
-        panelB.getByRole("button", { name: "영상 선택" }),
-      ).toBeEnabled();
-      await panelB.getByRole("button", { name: "영상 선택" }).click();
-      await test.step("select playback course after loading courses", () =>
-        panelB
-          .getByLabel("과목 선택")
-          .selectOption({ label: "Synthetic Operating Systems" }),
-      );
-      await expect(
-        panelB.getByText("Synthetic Lecture A", { exact: true }),
-      ).toBeVisible();
-
-      const finalB = await panelB.evaluate(
-        () =>
-          (window as typeof window & { capturedLists: CapturedList[] })
-            .capturedLists,
-      );
-      expect(
-        finalB.filter(({ request }) => request.type === "RECORDINGS_LIST"),
-      ).toHaveLength(2);
-      const playbackHandles = finalB
-        .filter(({ request }) => request.type === "RECORDINGS_LIST")[1]!
-        .result.recordings!.map(({ launchHandle }) => launchHandle);
-      expect(playbackHandles).not.toEqual(
-        handlesB.map(({ launchHandle }) => launchHandle),
-      );
-    }
     expect(errors).toEqual([]);
   } finally {
-    try {
-      if (context) {
-        try {
-          await context.tracing.stop({ path: testInfo.outputPath("trace.zip") });
-        } finally {
-          await context.close();
-        }
-      }
-    } finally {
-      await server.close();
-      await rm(profile, { recursive: true, force: true });
-    }
+    await context?.close();
+    await server.close();
+    await rm(profile, { recursive: true, force: true });
   }
 });

@@ -104,17 +104,17 @@ it("names the active tab with the lecture so the run can be matched to it", asyn
 it("rechecks when the active tab moves to a lecture within the page", async () => {
   activeTab = { url: "https://mylms.korea.ac.kr/courses/1/assignments", title: "과제" };
   await render();
-  expect(ui.host.querySelector(".progress-row")).toBeNull();
+  expect(ui.host.textContent).toBe("");
   activeTab = { url: "https://mylms.korea.ac.kr/courses/1/modules/items/2", title: "과제" };
   await act(async () => updated?.(7, { url: activeTab!.url }, { active: true }));
-  expect(ui.host.querySelector(".progress-row")).not.toBeNull();
+  expect(ui.host.textContent).toContain("과제");
 });
 
 it("hides the card after switching to a tab that is not a lecture", async () => {
   activeTab = { url: "https://kucom.korea.ac.kr/em/lecture", title: "3주차 강의" };
   await render();
-  expect(ui.host.querySelector(".progress-row")).not.toBeNull();
+  expect(ui.host.textContent).toContain("3주차 강의");
   activeTab = { url: "https://mylms.korea.ac.kr/courses/1/assignments", title: "과제" };
   await act(async () => activated?.());
-  expect(ui.host.querySelector(".progress-row")).toBeNull();
+  expect(ui.host.textContent).toBe("");
 });

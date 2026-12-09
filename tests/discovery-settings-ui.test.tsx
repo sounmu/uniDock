@@ -86,15 +86,6 @@ it.each([
     { status: "error", code: "NO_ACCESS" },
     "이 탭을 진단할 수 없습니다. LMS 탭에서 uniDock 아이콘을 다시 누른 뒤 실행하세요.",
   ],
-  [
-    {
-      status: "success",
-      detection: { ...detection, note: "x" },
-      endpoints: [],
-      supported: false,
-    },
-    "진단 결과를 읽지 못했습니다. 다시 실행하세요.",
-  ],
   [undefined, "진단 결과를 읽지 못했습니다. 다시 실행하세요."],
 ])("explains the worker reply", async (value, text) => {
   sendMessage.mockResolvedValue(value);

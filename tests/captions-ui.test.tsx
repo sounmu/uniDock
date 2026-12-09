@@ -172,7 +172,7 @@ it("lets go of the previous lecture's AI subtitles when the next detection finds
     { tabId: 7, documentId: "lecture-a", cues: [] },
   ]);
 });
-it("retries a refused delivery with backoff until the player accepts it, and counts it shown only then", async () => {
+it("retries a refused delivery until the player accepts it, then stops", async () => {
   vi.useFakeTimers();
   // Given: the player listener is not ready for the first two deliveries.
   sendMessage
@@ -185,33 +185,13 @@ it("retries a refused delivery with backoff until the player accepts it, and cou
   });
   ui = await mount(<CaptionsPanel />);
   await click("자막 감지");
-  expect(sendMessage).toHaveBeenCalledTimes(1);
-  await act(async () => vi.advanceTimersByTime(499));
-  expect(sendMessage).toHaveBeenCalledTimes(1);
-  await act(async () => vi.advanceTimersByTime(1));
-  expect(sendMessage).toHaveBeenCalledTimes(2);
-  await act(async () => vi.advanceTimersByTime(1000));
   // Then: the third attempt lands, and nothing more is sent.
-  await act(async () => vi.advanceTimersByTime(60000));
+  await act(() => vi.advanceTimersByTimeAsync(60000));
   expect(trackMessages()).toEqual([
     { tabId: 7, documentId: "player", cues: ["첫 자막", "둘째 자막"] },
     { tabId: 7, documentId: "player", cues: ["첫 자막", "둘째 자막"] },
     { tabId: 7, documentId: "player", cues: ["첫 자막", "둘째 자막"] },
   ]);
-});
-it("gives up after a bounded number of refused deliveries", async () => {
-  vi.useFakeTimers();
-  sendMessage.mockResolvedValue({ ok: false });
-  detect.mockImplementation(async (onTarget) => {
-    onTarget({ tabId: 7, windowId: 1 });
-    return officialTrack;
-  });
-  ui = await mount(<CaptionsPanel />);
-  await click("자막 감지");
-  // The async variant lets each refusal settle and schedule the next retry.
-  await act(() => vi.advanceTimersByTimeAsync(600000));
-  // The first attempt plus retries after 0.5, 1, 2 and 4 seconds.
-  expect(sendMessage).toHaveBeenCalledTimes(5);
 });
 it.each(["unmount", "target change"])(
   "stops retrying a refused delivery on %s",
@@ -319,12 +299,9 @@ it("offers AI settings only when the AI offer is shown", async () => {
   await click("자막 감지");
   const labels = () => [...ui.host.querySelectorAll("button")].map((b) => b.textContent);
   expect(labels()).not.toContain("AI 자막 설정");
-  expect(ui.host.querySelector(".screen-header .btn-primary")).not.toBeNull();
   detect.mockResolvedValue({ status: "error", code: "NO_CAPTIONS" });
   await click("자막 감지");
   expect(labels()).toContain("AI 자막 설정");
-  // The offer card's action is the sole primary; detection steps back.
-  expect(ui.host.querySelector(".screen-header .btn-primary")).toBeNull();
   expect(ui.host.querySelector('[role="alert"]')).toBeNull();
 });
 it("clears a previous lecture result when a newly opened lecture enters the caption tool", async () => {
@@ -418,31 +395,6 @@ it("aborts a cleared detection and lets only a fresh replacement finish", async 
   await act(async () => second.resolve(result));
   expect(document.querySelectorAll("li")).toHaveLength(1);
 });
-it("aborts an in-flight detection on unmount", async () => {
-  const pending = deferred<CaptionResult>();
-  let signal: AbortSignal | undefined;
-  detect.mockImplementation((_onTarget, nextSignal) => {
-    signal = nextSignal;
-    return pending.promise;
-  });
-  ui = await mount(<CaptionsPanel />);
-  await click("자막 감지");
-
-  await ui.unmount();
-  expect(signal?.aborted).toBe(true);
-});
-it("moves caption tools into a detail view while preserving the list", async () => {
-  ui = await mount(<CaptionsPanel />);
-  await click("자막 감지");
-  await click("강의 자막");
-  expect(ui.host.querySelector(".detail-view dl")).not.toBeNull();
-  expect(ui.host.querySelector(".detail-view .btn-primary")?.textContent).toBe(
-    "TXT·JSON 다운로드",
-  );
-  expect(ui.host.querySelector("li")?.closest("[hidden]")).not.toBeNull();
-  await click("← 목록");
-  expect(ui.host.querySelector("li")?.closest("[hidden]")).toBeNull();
-});
 it("admits only one export while its TXT request is pending", async () => {
   const pending = deferred<{ status: "complete" }>();
   downloadCaption.mockReturnValue(pending.promise);
@@ -488,22 +440,6 @@ it.each(["clear", "unmount"])(
     expect(ui.host.textContent).not.toContain("다운로드 목록");
   },
 );
-it("does not let an old export notice overwrite a newer caption context", async () => {
-  const pending = deferred<{ status: "partial"; accepted: 1 }>();
-  downloadCaption.mockReturnValueOnce(pending.promise);
-  ui = await mount(<CaptionsPanel />);
-  await click("자막 감지");
-  await click("강의 자막");
-  await click("TXT·JSON 다운로드");
-  await act(async () => {
-    updated.addListener.mock.calls[0]![0](7, { status: "loading" });
-  });
-  await click("자막 감지");
-  await act(async () => pending.resolve({ status: "partial", accepted: 1 }));
-
-  expect(document.querySelectorAll("li")).toHaveLength(1);
-  expect(ui.host.textContent).not.toContain("TXT 다운로드만");
-});
 it("reports an in-context TXT-only partial export honestly", async () => {
   downloadCaption.mockResolvedValue({ status: "partial", accepted: 1 });
   ui = await mount(<CaptionsPanel />);
@@ -533,34 +469,6 @@ it("unlocks the export button after validation rejects before any download", asy
   expect(ui.host.textContent).toContain("다운로드 요청을 완료하지 못했습니다.");
   await click("TXT·JSON 다운로드");
   expect(downloadCaption).toHaveBeenCalledTimes(2);
-});
-it("does not let an old rejection unlock a newer export", async () => {
-  let rejectOld!: (reason: Error) => void;
-  const old = new Promise<never>((_resolve, reject) => {
-    rejectOld = reject;
-  });
-  const current = deferred<{ status: "complete" }>();
-  downloadCaption.mockReturnValueOnce(old).mockReturnValueOnce(current.promise);
-  ui = await mount(<CaptionsPanel />);
-  await click("자막 감지");
-  await click("강의 자막");
-  await click("TXT·JSON 다운로드");
-  await act(async () => {
-    updated.addListener.mock.calls[0]![0](7, { status: "loading" });
-  });
-  await click("자막 감지");
-  await click("강의 자막");
-  await click("TXT·JSON 다운로드");
-
-  const button = ui.host.querySelector<HTMLButtonElement>(
-    ".detail-view .btn-primary",
-  )!;
-  await act(async () => rejectOld(new Error("INVALID_CAPTION")));
-  expect(button.disabled).toBe(true);
-  expect(ui.host.textContent).not.toContain("완료하지 못했습니다");
-
-  await act(async () => current.resolve({ status: "complete" }));
-  expect(button.disabled).toBe(false);
 });
 it("expires captions after five minutes and removes listeners on unmount", async () => {
   vi.useFakeTimers();

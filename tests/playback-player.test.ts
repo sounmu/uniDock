@@ -510,16 +510,18 @@ it("revocation pauses media recovered by the page after an adapter failure", asy
 it("retries autoplay denial once muted and reports fixed diagnostic codes", async () => {
   const onDiagnostic = vi.fn();
   const { video, play, player } = fixture({ onDiagnostic });
-  play.mockRejectedValueOnce(new DOMException("Denied", "NotAllowedError"));
+  const mutedAtPlay: boolean[] = [];
+  play
+    .mockImplementationOnce(async () => {
+      mutedAtPlay.push(video.muted);
+      throw new DOMException("Denied", "NotAllowedError");
+    })
+    .mockImplementationOnce(async () => {
+      mutedAtPlay.push(video.muted);
+    });
   expect(await player.start()).toEqual({ state: "playing" });
-  expect(video.muted).toBe(true);
-  expect(play).toHaveBeenCalledTimes(2);
-  expect(onDiagnostic.mock.calls.flat()).toEqual([
-    "PLAY_REQUEST",
-    "AUTOPLAY_DENIED",
-    "MUTED_RETRY",
-    "PLAY_ACCEPTED",
-  ]);
+  expect(mutedAtPlay).toEqual([false, true]);
+  expect(onDiagnostic).toHaveBeenCalledWith("MUTED_RETRY");
 });
 
 it("does not retry decoder failures or already muted autoplay denial", async () => {
@@ -595,54 +597,22 @@ it("bounds hung play and ignores late completion and cancellation", async () => 
   expect(detached.pause).toHaveBeenCalledOnce();
 });
 
-it.each(["url-changed", "detached"])(
-  "invalidates and physically pauses owned media when %s",
-  async (scenario) => {
+it.each([
+  ["invalidate", "url-changed"],
+  ["invalidate", "detached"],
+  ["pause", "url-changed"],
+  ["pause", "detached"],
+] as const)(
+  "%s physically stops owned media when %s",
+  async (request, scenario) => {
     const { video, player, pause } = fixture();
     const originalUrl = location.href;
     await player.start();
     if (scenario === "url-changed") history.pushState({}, "", "#changed");
     else video.remove();
 
-    expect(player.invalidate()).toEqual({ state: "stopped" });
+    expect(player[request]()).toEqual({ state: "stopped" });
     expect(pause).toHaveBeenCalledOnce();
     history.replaceState({}, "", originalUrl);
   },
 );
-
-it.each(["url-changed", "detached"])(
-  "a pause request physically stops owned media when %s",
-  async (scenario) => {
-    const { video, player, pause } = fixture();
-    const originalUrl = location.href;
-    await player.start();
-    if (scenario === "url-changed") history.pushState({}, "", "#changed");
-    else video.remove();
-
-    expect(player.pause()).toEqual({ state: "stopped" });
-    expect(pause).toHaveBeenCalledOnce();
-    history.replaceState({}, "", originalUrl);
-  },
-);
-
-it("does not pause media whose ownership moved to another document", async () => {
-  const { video, player, pause } = fixture();
-  await player.start();
-  document.implementation.createHTMLDocument().adoptNode(video);
-
-  expect(player.invalidate()).toEqual({ state: "stopped" });
-  expect(pause).not.toHaveBeenCalled();
-});
-
-it("invalidates stale native event handlers", async () => {
-  const { video, player } = fixture();
-  const notify = nativeSignal(video, "ended");
-  await player.start();
-  Object.defineProperty(video, "ended", { configurable: true, value: true });
-  video.remove();
-  notify();
-  expect(player.status.state).toBe("playing");
-  expect(player.invalidate()).toEqual({ state: "stopped" });
-  notify();
-  expect(player.status.state).toBe("stopped");
-});

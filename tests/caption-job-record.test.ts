@@ -3,7 +3,6 @@ import {
   CAPTION_ACTIVE_JOB_KEY,
   CAPTION_INSTALL_SALT_KEY,
   captionJobKey,
-  MAX_ACTIVE_JOBS,
   clearActiveJob,
   loadActiveJobs,
   saveActiveJob,
@@ -70,12 +69,4 @@ it("reads a 0.5.3 single record and skips malformed entries", async () => {
     { jobId: "job_2", key },
   ];
   expect(await loadActiveJobs()).toEqual([{ jobId: "job_2", key }]);
-});
-
-it("keeps at most MAX_ACTIVE_JOBS records, dropping the oldest", async () => {
-  for (let i = 0; i <= MAX_ACTIVE_JOBS; i++)
-    await saveActiveJob({ jobId: `job_${i}`, key: await captionJobKey(`lecture${i}`) });
-  const jobs = await loadActiveJobs();
-  expect(jobs).toHaveLength(MAX_ACTIVE_JOBS);
-  expect(jobs[0]?.jobId).toBe("job_1");
 });

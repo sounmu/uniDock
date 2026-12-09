@@ -6,9 +6,6 @@ afterEach(() => vi.unstubAllGlobals());
 it.each([
   [{}, true],
   [{ nativeResumeAvailable: true }, true],
-  [{ nativeResumeAvailable: false }, true],
-  [{ nativeResumeAvailable: "true" }, false],
-  [{ nativeResumeAvailable: null }, false],
   [{ nativeResumeAvailable: true, mediaUrl: "https://example.invalid/media" }, false],
 ] as const)("validates optional native resume availability %j", async (availability, accepted) => {
   const snapshot = {

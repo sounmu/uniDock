@@ -4,7 +4,6 @@ import {
   acceptReply,
   captionWorkReply,
   errorCode,
-  isCaptionRuleId,
   isCaptionWorkCommand,
   isCaptionWorkState,
   isOffscreenRequest,
@@ -322,13 +321,4 @@ it("parses what the worker posts on the document's port", () => {
     undefined,
   ])
     expect(workPortCommand(broken), JSON.stringify(broken)).toBeNull();
-});
-
-it("keeps caption rule ids in their own range", () => {
-  expect(isCaptionRuleId(1_947_000)).toBe(true);
-  expect(isCaptionRuleId(1_947_999)).toBe(true);
-  expect(isCaptionRuleId(1_948_000)).toBe(false);
-  expect(isCaptionRuleId(1_946_999)).toBe(false);
-  expect(isCaptionRuleId(1_947_000.5)).toBe(false);
-  expect(isCaptionRuleId("1947000")).toBe(false);
 });

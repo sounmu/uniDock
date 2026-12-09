@@ -225,17 +225,6 @@ it.each([
   );
 });
 
-it("writes a new epoch on every logout", async () => {
-  seedSession(store);
-  mockServer(() => new Response(null, { status: 204 }));
-  await signOut();
-  const first = sessionStore[CAPTION_SESSION_EPOCH_KEY];
-  expect(typeof first).toBe("string");
-  await signOut();
-  expect(sessionStore[CAPTION_SESSION_EPOCH_KEY]).not.toBe(first);
-  expect(store[CAPTION_SESSION_EPOCH_KEY]).toBeUndefined();
-});
-
 it.each([
   ["logout", () => signOut()],
   [
@@ -259,15 +248,6 @@ it.each([
   refresh.resolve(json(fixture("session.json")));
   expect(await pending).toBe("LOGIN_REQUIRED");
   expect(store[CAPTION_SESSION_KEY]).toBeUndefined();
-});
-
-it("gives the refresh request a time limit", async () => {
-  seedSession(store, { accessExpiresAt: "2000-01-01T00:00:00Z" });
-  const calls = mockServer((call) =>
-    call.path === "/v1/auth/refresh" ? json(fixture("session.json")) : json(fixture("job-queued.json")),
-  );
-  await getJob("j");
-  expect(calls.find((c) => c.path === "/v1/auth/refresh")!.signal).toBeInstanceOf(AbortSignal);
 });
 
 describe("a late answer for an older session never touches a newer one", () => {

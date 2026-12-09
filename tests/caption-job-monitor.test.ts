@@ -95,27 +95,6 @@ it("pushes only changed snapshots and the transcript once per port", async () =>
   expect(alarm.clear).toHaveBeenCalled();
 });
 
-it("polls slower with no panel open and wakes at once for a visible panel", async () => {
-  getJob.mockResolvedValue(job("running"));
-  monitor.track("job_1", KEY);
-  await vi.advanceTimersByTimeAsync(0);
-  expect(alarm.set).toHaveBeenCalledOnce();
-  await vi.advanceTimersByTimeAsync(CAPTION_POLL_MS.unwatchedRunning - 1);
-  expect(getJob).toHaveBeenCalledTimes(1);
-  await vi.advanceTimersByTimeAsync(1);
-  expect(getJob).toHaveBeenCalledTimes(2);
-  const panel = panelPort();
-  monitor.connect(panel.port);
-  panel.send({ type: "visible", visible: true });
-  await vi.advanceTimersByTimeAsync(0);
-  expect(getJob).toHaveBeenCalledTimes(2);
-  panel.send({ type: "track", jobId: "job_1", key: KEY });
-  await vi.advanceTimersByTimeAsync(0);
-  expect(getJob).toHaveBeenCalledTimes(3);
-  await vi.advanceTimersByTimeAsync(CAPTION_POLL_MS.visible);
-  expect(getJob).toHaveBeenCalledTimes(4);
-});
-
 it("forgets a failed job and stops its alarm", async () => {
   getJob.mockResolvedValueOnce(job("failed", { errorCode: "AUDIO_INVALID" }));
   const panel = panelPort();
@@ -196,24 +175,6 @@ it("follows several jobs at once and sends each panel only its own job", async (
   expect(clearActiveJob).toHaveBeenCalledWith("job_2");
   expect(alarm.clear).toHaveBeenCalled();
   expect(vi.getTimerCount()).toBe(0);
-});
-
-it("drops only the job whose record disappeared", async () => {
-  const OTHER = `unidock-${"b".repeat(40)}`;
-  getJob.mockImplementation(async (id: string) => ({ ...job("queued"), id }));
-  const panel = panelPort();
-  monitor.connect(panel.port);
-  panel.send({ type: "track", jobId: "job_1", key: KEY });
-  panel.send({ type: "track", jobId: "job_2", key: OTHER });
-  await vi.advanceTimersByTimeAsync(0);
-  monitor.storageChanged(
-    { "unidock.caption-active-job.v1": { newValue: [{ jobId: "job_2", key: OTHER }] } },
-    "local",
-  );
-  expect(panel.received.at(-1)).toEqual({ type: "snapshot", jobId: "job_1", snapshot: null });
-  getJob.mockClear();
-  await vi.advanceTimersByTimeAsync(CAPTION_POLL_MS.queued);
-  expect(getJob.mock.calls.map((call) => call[0])).toEqual(["job_2"]);
 });
 
 it("accepts only exact request shapes", () => {

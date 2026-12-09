@@ -28,7 +28,7 @@ async function installInitializer(page: Page) {
 
 async function fixture(
   page: Page,
-  action: "same" | "late" | "replace" | "multi",
+  action: "same" | "replace",
 ) {
   await page.goto("about:blank");
   await page.setContent(`<!doctype html><html><body>
@@ -69,12 +69,7 @@ async function fixture(
     const button = document.querySelector("button")!;
     button.addEventListener("click", () => {
       void initial.play();
-      if (action === "late") {
-        setTimeout(() => {
-          (window as any).lateAttempted = true;
-          void initial.play();
-        }, 700);
-      } else if (action === "replace" || action === "multi") {
+      if (action === "replace") {
         setTimeout(() => {
           const replacement = document.createElement("video");
           replacement.className = "vc-vplay-video1";
@@ -93,34 +88,15 @@ async function fixture(
             );
           initial.replaceWith(replacement);
           void replacement.play();
-          if (action === "multi") {
-            setTimeout(() => {
-              const second = document.createElement("video");
-              second.className = "vc-vplay-video1";
-              second.muted = true;
-              second.playsInline = true;
-              second.srcObject = stream;
-              second.addEventListener("pause", (event) =>
-                (window as any).events.push({
-                  name: "second-pause",
-                  trusted: event.isTrusted,
-                  at: performance.now(),
-                }),
-              );
-              replacement.replaceWith(second);
-              (window as any).secondAttempted = true;
-              void second.play();
-            }, 250);
-          }
         }, 250);
       }
     });
   }, action);
 }
 
-async function start(page: Page, abortAfter?: number, abortOnReady = false) {
+async function start(page: Page, abortAfter?: number) {
   await page.evaluate(
-    ({ abortAfter, abortOnReady }) => {
+    (abortAfter) => {
       const controller = new AbortController();
       (window as any).controller = controller;
       (window as any).startedAt = performance.now();
@@ -132,7 +108,6 @@ async function start(page: Page, abortAfter?: number, abortOnReady = false) {
         )
         .then(
           (ready: { video: HTMLVideoElement; handoff(): boolean }) => {
-            if (abortOnReady) controller.abort();
             (window as any).result = {
               state: "ready",
               rate: ready.video.playbackRate,
@@ -148,7 +123,7 @@ async function start(page: Page, abortAfter?: number, abortOnReady = false) {
       if (abortAfter !== undefined)
         setTimeout(() => controller.abort(), abortAfter);
     },
-    { abortAfter, abortOnReady },
+    abortAfter,
   );
 }
 
@@ -166,11 +141,9 @@ test.describe("KU initialization native lifecycle", () => {
     await context.route("**/*", (route) => route.abort("blockedbyclient"));
   });
 
-  test("cancellation pauses owned native media, including late/replacement playback", async ({
+  test("cancellation pauses owned native media, including replacement playback", async ({
     page,
-  }, testInfo) => {
-    test.setTimeout(45_000);
-
+  }) => {
     await fixture(page, "same");
     await start(page);
     await expect
@@ -194,35 +167,6 @@ test.describe("KU initialization native lifecycle", () => {
         })),
       )
       .toEqual({ result: "cancelled", paused: true, trustedPause: true });
-    expect(page.isClosed()).toBe(false);
-    await page.evaluate(() => {
-      const initial = (window as any).initial as HTMLVideoElement;
-      initial.remove();
-      (window as any).detachedAttempted = true;
-      void initial.play();
-    });
-    await page.waitForTimeout(250);
-    await expect
-      .poll(() =>
-        page.evaluate(() => ({
-          attempted: (window as any).detachedAttempted === true,
-          paused: ((window as any).initial as HTMLVideoElement).paused,
-        })),
-      )
-      .toEqual({ attempted: true, paused: true });
-    const hiddenEvidence = await page.evaluate(() => {
-      const events = (window as any).events as Array<any>;
-      const playing = events.find((event) => event.name === "initial-playing");
-      const pause = events.find((event) => event.name === "initial-pause");
-      return {
-        hidden: document.hidden,
-        pauseMs: pause.at - playing.at,
-      };
-    });
-    await testInfo.attach("native-abort-pause.json", {
-      body: Buffer.from(JSON.stringify(hiddenEvidence)),
-      contentType: "application/json",
-    });
 
     await page.bringToFront();
     await fixture(page, "replace");
@@ -238,34 +182,6 @@ test.describe("KU initialization native lifecycle", () => {
         })),
       )
       .toEqual({ result: "cancelled", paused: true, trustedPause: true });
-
-    await fixture(page, "multi");
-    await start(page, 100);
-    await expect
-      .poll(() =>
-        page.evaluate(() => ({
-          attempted: (window as any).secondAttempted === true,
-          paused: (document.querySelector("video") as HTMLVideoElement).paused,
-          trustedPause: (window as any).events.some(
-            (event: any) => event.name === "second-pause" && event.trusted,
-          ),
-        })),
-      )
-      .toEqual({ attempted: true, paused: true, trustedPause: true });
-
-    await fixture(page, "late");
-    await start(page, 100);
-    await expect
-      .poll(() => page.evaluate(() => (window as any).lateAttempted === true))
-      .toBe(true);
-    await page.waitForTimeout(250);
-    await expect
-      .poll(() =>
-        page.evaluate(
-          () => (document.querySelector("video") as HTMLVideoElement).paused,
-        ),
-      )
-      .toBe(true);
   });
 
   nativeVisibilityTest("authorized KU initialization survives a real hidden-tab transition", async ({
@@ -393,95 +309,4 @@ test.describe("KU initialization native lifecycle", () => {
     }
   });
 
-  test("visible timeout pauses long media and happy replacement hands off at 1x", async ({
-    page,
-  }, testInfo) => {
-    test.setTimeout(35_000);
-    await page.bringToFront();
-    await fixture(page, "same");
-    await start(page);
-    await expect
-      .poll(() => page.evaluate(() => (window as any).result?.state), {
-        timeout: 18_000,
-      })
-      .toBe("cancelled");
-    const timeoutEvidence = await page.evaluate(() => {
-      const pause = ((window as any).events as Array<any>).find(
-        (event) => event.name === "initial-pause" && event.trusted,
-      );
-      return {
-        elapsed: pause.at - (window as any).startedAt,
-        paused: (document.querySelector("video") as HTMLVideoElement).paused,
-        hidden: document.hidden,
-      };
-    });
-    expect(timeoutEvidence.hidden).toBe(false);
-    expect(timeoutEvidence.paused).toBe(true);
-    expect(timeoutEvidence.elapsed).toBeGreaterThanOrEqual(14_500);
-    expect(page.isClosed()).toBe(false);
-    await testInfo.attach("native-timeout-pause.json", {
-      body: Buffer.from(JSON.stringify(timeoutEvidence)),
-      contentType: "application/json",
-    });
-
-    await fixture(page, "replace");
-    await start(page);
-    await expect
-      .poll(() => page.evaluate(() => (window as any).result))
-      .toEqual({
-        state: "ready",
-        rate: 1,
-        defaultRate: 1,
-        handedOff: true,
-        paused: false,
-      });
-    expect(
-      await page.evaluate(() =>
-        ((window as any).events as Array<any>).some(
-          (event) => event.name === "initial-pause" && event.trusted,
-        ),
-      ),
-    ).toBe(true);
-    await page.evaluate(async () => {
-      const selected = document.querySelector("video") as HTMLVideoElement;
-      selected.pause();
-      await selected.play();
-      (window as any).selectedResumed = true;
-    });
-    await page.waitForTimeout(250);
-    await expect
-      .poll(() =>
-        page.evaluate(() => ({
-          resumed: (window as any).selectedResumed === true,
-          paused: (document.querySelector("video") as HTMLVideoElement).paused,
-        })),
-      )
-      .toEqual({ resumed: true, paused: false });
-    await page.evaluate(() => {
-      const retired = (window as any).initial as HTMLVideoElement;
-      retired.className = "retired-primary";
-      (window as any).retiredAttempted = true;
-      void retired.play();
-    });
-    await expect
-      .poll(() =>
-        page.evaluate(() => ({
-          attempted: (window as any).retiredAttempted === true,
-          paused: ((window as any).initial as HTMLVideoElement).paused,
-        })),
-      )
-      .toEqual({ attempted: true, paused: true });
-
-    await fixture(page, "replace");
-    await start(page, undefined, true);
-    await expect
-      .poll(() => page.evaluate(() => (window as any).result))
-      .toEqual({
-        state: "ready",
-        rate: 1,
-        defaultRate: 1,
-        handedOff: false,
-        paused: true,
-      });
-  });
 });

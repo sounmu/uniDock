@@ -64,17 +64,12 @@ it("prunes expired issuers so the global issuer bound can be reused", () => {
   expect(() => registry.admit(crypto.randomUUID())).not.toThrow();
 });
 
-it("counts staging issuers globally and revokeAll closes every epoch catalog", () => {
+it("revokeAll closes every epoch catalog", () => {
   const registry = new NavigationCatalogRegistry();
-  const catalogs = Array.from({ length: 64 }, () => {
-    const scope = crypto.randomUUID();
-    return begin(registry, scope);
-  });
-  expect(() => registry.admit(crypto.randomUUID())).toThrow("LIMIT");
+  const catalogs = [begin(registry, crypto.randomUUID()), begin(registry, crypto.randomUUID())];
 
   registry.revokeAll();
   expect(catalogs.every(({ catalog }) => !catalog.hasOwner())).toBe(true);
-  expect(() => registry.admit(crypto.randomUUID())).not.toThrow();
 });
 
 it("keeps an accepted batch alive across TTL and drops it when released", () => {

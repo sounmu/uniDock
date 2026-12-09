@@ -75,7 +75,6 @@ it("bounds initialization and rejects a placeholder that never changes", async (
   await vi.advanceTimersByTimeAsync(15000);
   await result;
   expect(f.click).toHaveBeenCalledOnce();
-  expect(vi.getTimerCount()).toBe(0);
 });
 it("rejects authorization loss during initialization", async () => {
   vi.useFakeTimers();

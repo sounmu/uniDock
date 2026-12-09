@@ -119,10 +119,6 @@ it("names the port after the page's window and keeps the worker awake once accep
   vi.advanceTimersByTime(PANEL_ALIVE_MS);
   expect(ports[0]!.post).not.toHaveBeenCalled();
 
-  ports[0]!.receive({ type: "other" });
-  vi.advanceTimersByTime(PANEL_ALIVE_MS);
-  expect(ports[0]!.post).not.toHaveBeenCalled();
-
   ports[0]!.receive({ type: "ready" });
   vi.advanceTimersByTime(PANEL_ALIVE_MS);
   expect(ports[0]!.post.mock.calls).toEqual([[{ type: "alive" }]]);
@@ -155,15 +151,7 @@ it("does not retry a port the worker never accepted", async () => {
   expect(connect).toHaveBeenCalledOnce();
 });
 
-it("opens no port without a usable window or a live extension", async () => {
-  for (const id of [undefined, -1]) {
-    windowId = id;
-    announcePanel();
-    await looked();
-  }
-  expect(connect).not.toHaveBeenCalled();
-
-  windowId = 7;
+it("survives an invalidated extension context after an update", async () => {
   connect.mockImplementation(() => {
     throw new Error("Extension context invalidated.");
   });

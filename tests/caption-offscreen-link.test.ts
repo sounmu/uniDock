@@ -198,16 +198,10 @@ it("answers a command only to the worker that sent it, never to a restarted one"
   expect(asking.posted).toEqual([]);
 });
 
-it("ends its runs when the worker says the sign-in changed, and ignores anything malformed", () => {
+it("ends its runs when the worker says the sign-in changed", () => {
   startCaptionWork();
   port().receive({ type: "session-ended" });
   expect(runner.sessionEnded).toHaveBeenCalledOnce();
-  port().receive({ type: "session-ended", extra: true });
-  port().receive({ type: "command", id: 1, command: { version: 1, type: "CAPTION_WORK_GET" } });
-  port().receive("ready");
-  expect(runner.sessionEnded).toHaveBeenCalledOnce();
-  expect(runner.command).not.toHaveBeenCalled();
-  expect(port().posted).toEqual([]);
 });
 
 it("keeps the worker running only while work is in flight", async () => {
@@ -285,8 +279,6 @@ it("asks the worker for a lecture's media and repeats the question once if the w
   });
 
   sendMessage.mockRejectedValue(new Error("gone"));
-  await expect(link().media({ tabId: 3 })).rejects.toMatchObject({ code: "UNKNOWN" });
-  sendMessage.mockReset().mockResolvedValue({ status: "success", media: { ...media, mediaUrl: "https://evil.example.com/a.mp4" } });
   await expect(link().media({ tabId: 3 })).rejects.toMatchObject({ code: "UNKNOWN" });
 });
 

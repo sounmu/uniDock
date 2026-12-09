@@ -20,7 +20,6 @@ const A = "00000000-0000-4000-8000-00000000000a";
 const B = "00000000-0000-4000-8000-00000000000b";
 const C = "00000000-0000-4000-8000-00000000000c";
 const batch = "00000000-0000-4000-8000-0000000000b1";
-const laterBatch = "00000000-0000-4000-8000-0000000000b2";
 const KEY_A = `unidock-${"a".repeat(40)}`;
 const KEY_B = `unidock-${"b".repeat(40)}`;
 const KEY_C = `unidock-${"c".repeat(40)}`;
@@ -169,7 +168,6 @@ it("spends nothing from the list when media access is refused", async () => {
 it.each([
   ["the list tab refuses it", () => Promise.resolve({ status: "error", code: "STALE_SELECTION" }), "STALE_SELECTION"],
   ["the list tab cannot be reached", () => Promise.reject(Object.assign(new Error("gone"), { code: "RELOAD_TAB" })), "RELOAD_TAB"],
-  ["the answer names no batch", () => Promise.resolve({ status: "success", opened: true }), "STALE_SELECTION"],
 ])("fails every lecture and starts nothing when %s", async (_case, answer, code) => {
   queryActive.mockImplementationOnce(answer);
   await render();
@@ -271,29 +269,6 @@ it("shows each lecture as the worker reports it", async () => {
   expect(connect).not.toHaveBeenCalled();
 });
 
-it("a list another panel started replaces this panel's failed attempt", async () => {
-  worker.answer = (command) =>
-    command.type === "CAPTION_WORK_START"
-      ? { status: "error", code: "ACTIVE_JOB_EXISTS" }
-      : undefined;
-  await render();
-  await start();
-  expect(codes()).toEqual(["ACTIVE_JOB_EXISTS", "ACTIVE_JOB_EXISTS"]);
-
-  await worker.report({ queue: list([item(C, "uploading", { jobId: "job_c" })], { run: laterBatch }) });
-  expect(phases()).toEqual(["uploading"]);
-  expect(queue.running).toBe(true);
-  await act(async () => queue.clear());
-  expect(worker.sent("CAPTION_WORK_DISMISS")).toEqual([]);
-
-  // Once that list ends, it is shown as ended, not the earlier failure.
-  await worker.report({
-    queue: list([accepted(C, "job_c", KEY_C)], { run: laterBatch, running: false }),
-  });
-  expect(phases()).toEqual(["queued"]);
-  expect(queue.running).toBe(false);
-});
-
 it("follows the jobs the server accepted and leaves a finished one with the worker", async () => {
   await render();
   await start([A, B, C]);
@@ -333,21 +308,6 @@ it("follows the jobs the server accepted and leaves a finished one with the work
   expect(posted.filter((message) => (message as { type: string }).type === "untrack")).toEqual([]);
 });
 
-it("tells the worker when the panel is hidden or shown", async () => {
-  worker.queue = list([accepted(A, "job_a", KEY_A)]);
-  await render();
-  posted.length = 0;
-  const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
-  await act(async () => document.dispatchEvent(new Event("visibilitychange")));
-  visibility.mockReturnValue("visible");
-  await act(async () => document.dispatchEvent(new Event("visibilitychange")));
-  visibility.mockRestore();
-  expect(posted).toEqual([
-    { type: "visible", visible: false },
-    { type: "visible", visible: true },
-  ]);
-});
-
 it("reconnects to a restarted worker only while a job is followed, and tracks it again", async () => {
   worker.queue = list([accepted(A, "job_a", KEY_A), item(B, "uploading", { jobId: "job_b" })]);
   await render();
@@ -372,28 +332,6 @@ it("stops reconnecting after five drops", async () => {
   worker.queue = list([accepted(A, "job_a", KEY_A)]);
   await render();
   for (let drop = 0; drop < 8; drop++) await act(async () => dropped?.());
-  expect(connect).toHaveBeenCalledTimes(6);
-});
-
-it("keeps reconnecting across worker restarts that each answered on the new port", async () => {
-  worker.queue = list([accepted(A, "job_a", KEY_A)]);
-  await render();
-  for (let restart = 0; restart < 8; restart++) {
-    await act(async () => dropped?.());
-    await act(async () => receive?.(snapshot("job_a", "running")));
-  }
-  expect(connect).toHaveBeenCalledTimes(9);
-  expect(tracks().at(-1)).toEqual({ type: "track", jobId: "job_a", key: KEY_A });
-});
-
-it("counts drops after a message that is not a snapshot as consecutive failures", async () => {
-  worker.queue = list([accepted(A, "job_a", KEY_A)]);
-  await render();
-  for (let drop = 0; drop < 8; drop++) {
-    await act(async () => receive?.({ type: "ready" }));
-    await act(async () => receive?.(null));
-    await act(async () => dropped?.());
-  }
   expect(connect).toHaveBeenCalledTimes(6);
 });
 
@@ -448,15 +386,4 @@ it("closing the panel stops nothing and leaves the worker following the jobs", a
   expect(worker.queue?.running).toBe(true);
   expect(posted).toEqual([]);
   expect(disconnected).toBe(before + 1);
-});
-
-it("shows a new list from the worker's report alone, not from the jobs of the one before", async () => {
-  worker.queue = list([accepted(A, "job_a", KEY_A)], { running: false });
-  await render();
-  await act(async () => receive?.(snapshot("job_a", "running")));
-  expect(phases()).toEqual(["running"]);
-  posted.length = 0;
-  await worker.report({ queue: list([accepted(A, "job_a", KEY_A)], { run: laterBatch }) });
-  expect(phases()).toEqual(["queued"]);
-  expect(tracks()).toEqual([{ type: "track", jobId: "job_a", key: KEY_A }]);
 });

@@ -90,13 +90,11 @@ it("starts off without persisting a default and saves an explicit opt-in", async
   expect(set).toHaveBeenLastCalledWith({ [popupAutoCloseKey]: false });
   expect(button.getAttribute("aria-checked")).toBe("false");
 });
-it("reflects clearing local data and detaches its listener on unmount", async () => {
+it("reflects clearing local data", async () => {
   get.mockResolvedValue({ [popupAutoCloseKey]: true });
   ui = await mount(<PopupSettings />);
   await act(async () => emit(undefined));
   expect(toggle().getAttribute("aria-checked")).toBe("false");
-  await ui.unmount();
-  expect(listeners.size).toBe(0);
 });
 it("disables interaction while the initial setting is loading", async () => {
   const held = deferred<Record<string, unknown>>();

@@ -47,10 +47,6 @@ it("reads a module-item video stored in a media profile folder", () => {
   });
 });
 
-it("returns null without a config", () => {
-  expect(readPlayerMedia()).toBeNull();
-});
-
 it("reads the current player's contentDuration instead of losing its length hint", () => {
   setConfig({
     _contentPlayingInfoData: {

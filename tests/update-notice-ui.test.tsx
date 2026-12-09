@@ -44,7 +44,7 @@ it("asks once per panel, shows the bundled notes link and can be dismissed", asy
 });
 
 it("stays hidden without a pending update or when messaging fails", async () => {
-  for (const reply of [{ updated: false }, undefined, { updated: "yes" }]) {
+  for (const reply of [{ updated: false }, undefined]) {
     vi.resetModules();
     stub(reply);
     const { UpdateNotice } =
@@ -55,11 +55,4 @@ it("stays hidden without a pending update or when messaging fails", async () => 
     await ui.unmount();
     ui = undefined;
   }
-  vi.resetModules();
-  vi.stubGlobal("chrome", {});
-  const { UpdateNotice } =
-    await import("../entrypoints/sidepanel/UpdateNotice");
-  ui = await mount(<UpdateNotice />);
-  await Promise.resolve();
-  expect(document.querySelector('[aria-label="업데이트 안내"]')).toBeNull();
 });

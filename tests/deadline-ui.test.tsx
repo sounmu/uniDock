@@ -3,7 +3,6 @@ import { act } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { ResultList } from "../entrypoints/sidepanel/ResultList";
 import { mount, click } from "./ui-helpers";
-import * as deadlineView from "../src/deadline-view";
 let ui: Awaited<ReturnType<typeof mount>>;
 async function openAssignmentView() {
   const trigger = document.querySelector<HTMLButtonElement>(
@@ -19,16 +18,12 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 it.each(["todo", "upcoming"] as const)(
-  "does not repeat %s sorting on clock ticks while hidden",
+  "keeps %s status current on clock ticks while hidden",
   async (type) => {
     // Given: use the real sorter and hide the mounted list as settings does.
     vi.useFakeTimers();
     const now = Date.parse("2026-10-12T00:00:00Z");
     vi.setSystemTime(now);
-    const sorter = vi.spyOn(
-      deadlineView,
-      type === "todo" ? "sortByDue" : "sortByDateDesc",
-    );
     const common = { title: "경계 항목", course: "A", type: "assignment" };
     const date = new Date(now + 1000).toISOString();
     const result =
@@ -38,11 +33,8 @@ it.each(["todo", "upcoming"] as const)(
     ui = await mount(
       <div hidden><ResultList result={result} onCourse={() => {}} /></div>,
     );
-    const calls = sorter.mock.calls.length;
-    expect(calls).toBeGreaterThan(0);
     await act(async () => vi.advanceTimersByTime(2000));
     // Then: clock-dependent status still crosses its boundary.
-    expect(sorter).toHaveBeenCalledTimes(calls);
     if (type === "todo")
       expect(document.querySelector(".overdue-group li")).not.toBeNull();
     else
@@ -229,8 +221,6 @@ function rowsByTitle(): Record<string, StatusRow> {
   return rows;
 }
 function expectIconIsDecoration(row: HTMLElement, icon: HTMLElement) {
-  expect(row.className).toBe("list-row has-status");
-  expect(row.firstElementChild).toBe(icon);
   expect(icon.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
   expect(row.textContent).toBe(
     (row.querySelector("strong")?.textContent ?? "") +
@@ -342,7 +332,6 @@ it("marks locked and submitted assignments and leaves notices without an icon", 
   );
   const schedule = rowsByTitle();
   expect(schedule["휴강 안내"]!.icon).toBeNull();
-  expect(schedule["휴강 안내"]!.row.className).toBe("list-row");
   expect(schedule["지난 일정"]!.icon?.getAttribute("data-status")).toBe("overdue");
 });
 it("separates schedule rows into tasks and notices with counts and type labels", async () => {

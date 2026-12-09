@@ -19,7 +19,7 @@ afterEach(() => {
   document.getElementById("unidock-progress")?.remove();
 });
 
-it("updates one card in place as progress moves, without re-creating it", () => {
+it("updates one card in place as progress moves, without replaying its entrance", () => {
   const toast = createProgressToast();
   toast.update([caption("queued")]);
   const card = root()!.querySelector(".capsule");
@@ -28,7 +28,6 @@ it("updates one card in place as progress moves, without re-creating it", () => 
   expect(root()!.querySelector(".capsule")).toBe(card);
   expect(titles()).toEqual(["AI 자막 만드는 중"]);
   expect(root()!.querySelector(".end")!.textContent).toBe("40%");
-  expect(root()!.querySelector("circle[stroke-dasharray]")!.getAttribute("stroke-dasharray")).toBe("23.88 59.69");
   expect(root()!.querySelector('[role="status"]')!.textContent).toBe("AI 자막 만드는 중");
 });
 

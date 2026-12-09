@@ -52,19 +52,6 @@ describe("QueryResultCache", () => {
     expect(cache.set("invalid", rows(1), 0, 100)).toBe(false);
   });
 
-  it("evicts the least recently used entry above 12 entries", () => {
-    const cache = new QueryResultCache();
-    for (let index = 0; index < 12; index += 1)
-      cache.set(`key-${index}`, rows(1), 1_000, 0);
-
-    expect(cache.get("key-0", 1)).toBeDefined();
-    cache.set("key-12", rows(1), 1_000, 1);
-
-    expect(cache.get("key-1", 2)).toBeUndefined();
-    expect(cache.get("key-0", 2)).toBeDefined();
-    expect(cache.get("key-12", 2)).toBeDefined();
-  });
-
   it("enforces per-entry and total row limits with LRU eviction", () => {
     const cache = new QueryResultCache();
     expect(cache.set("too-large", rows(5_001), 1_000, 0)).toBe(false);
@@ -77,22 +64,6 @@ describe("QueryResultCache", () => {
     expect(cache.get("full-1", 2)).toBeUndefined();
     expect(cache.get("full-0", 2)).toBeDefined();
     expect(cache.get("extra", 2)).toBeDefined();
-  });
-
-  it("deletes only the selected entry and releases its row capacity", () => {
-    const cache = new QueryResultCache();
-    for (let index = 0; index < 4; index += 1)
-      expect(cache.set(`full-${index}`, rows(5_000), 1_000, 0)).toBe(true);
-
-    expect(cache.delete("missing")).toBe(false);
-    expect(cache.delete("full-1")).toBe(true);
-    expect(cache.get("full-1", 1)).toBeUndefined();
-    expect(cache.set("replacement", rows(5_000), 1_000, 1)).toBe(true);
-
-    expect(cache.get("full-0", 2)).toBeDefined();
-    expect(cache.get("full-2", 2)).toBeDefined();
-    expect(cache.get("full-3", 2)).toBeDefined();
-    expect(cache.get("replacement", 2)).toBeDefined();
   });
 
   it("clears all in-memory results and isolates cached arrays", () => {

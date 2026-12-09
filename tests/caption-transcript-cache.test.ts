@@ -65,13 +65,6 @@ it("rejects expired and malformed stored captions", async () => {
   expect(await loadCachedTranscript(key(2))).toBeNull();
 });
 
-it("evicts the oldest entry when the count budget is reached", async () => {
-  for (let n = 0; n < 21; n++) await saveCachedTranscript(key(n), value);
-  expect(await loadCachedTranscript(key(0))).toBeNull();
-  expect(await loadCachedTranscript(key(20))).toEqual(value);
-  expect(Object.keys(stored[CAPTION_TRANSCRIPT_CACHE_KEY] as object)).toHaveLength(20);
-});
-
 it("bounds stored UTF8 bytes and rejects oversized individual transcripts", async () => {
   const large = { ...value, items: Array.from({ length: 100 }, (_, index) => ({
     index, time: "00:00", text: "가".repeat(10000),

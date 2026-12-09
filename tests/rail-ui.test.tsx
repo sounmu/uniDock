@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-import { act } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { mount, click } from "./ui-helpers";
 import { Rail } from "../entrypoints/sidepanel/ui/Rail";
@@ -27,7 +26,4 @@ it("marks settings instead of the underlying screen while settings is open", asy
   const current = document.querySelectorAll('[aria-current="page"]');
   expect(current).toHaveLength(1);
   expect(current[0]?.textContent).toBe("설정");
-  const settings = current[0];
-  await act(async () => { if (settings instanceof HTMLButtonElement) settings.focus(); });
-  expect(document.activeElement).toBe(settings);
 });

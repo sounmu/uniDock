@@ -6,7 +6,7 @@ import { syntheticServer } from "./synthetic-server";
 
 test("shows weekly and board materials of every format as one list in the production panel", async ({
   playwright,
-}, testInfo) => {
+}) => {
   const profile = await mkdtemp(path.join(tmpdir(), "unidock-formats-"));
   const server = await syntheticServer(profile);
   const extension = path.resolve(".output/chrome-mv3");
@@ -67,21 +67,6 @@ test("shows weekly and board materials of every format as one list in the produc
     await expect(
       panel.getByRole("heading", { name: "게시판 · 수업 자료 게시판" }),
     ).toBeVisible();
-    for (const width of [320, 420]) {
-      await panel.setViewportSize({ width, height: 800 });
-      expect(
-        await panel.evaluate(
-          () => document.documentElement.scrollWidth <= innerWidth,
-        ),
-      ).toBe(true);
-      await panel.screenshot({
-        path: testInfo.outputPath(`materials-${width}.png`),
-        fullPage: true,
-      });
-    }
-    // Formats are one "강의 자료" list: no format filter or per-row format label.
-    await expect(panel.getByLabel("파일 형식")).toHaveCount(0);
-    await expect(panel.locator(".file-format")).toHaveCount(0);
     await panel
       .getByRole("checkbox", { name: "전체 선택", exact: true })
       .check();

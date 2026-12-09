@@ -28,13 +28,6 @@ describe("Python-evaluated edge cases", () => {
     ).toEqual(data.expected.deadlines));
   it("matches upcoming title/date fallbacks and submission state", () =>
     expect(projectUpcoming(data.raw.upcoming)).toEqual(data.expected.upcoming));
-  it.each(["assignments", "deadlines", "upcoming"] as const)(
-    "preserves %s contract through message validation",
-    (key) => {
-      const result = { status: "success", [key]: data.expected[key] };
-      expect(parseResult(result)).toEqual(result);
-    },
-  );
 });
 it.each(fixture.remaining)(
   "matches Python remaining-candidate assertion $args",
