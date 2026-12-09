@@ -537,12 +537,14 @@ test("production extension plays a click-ordered playlist and explicitly recover
         .locator("video#lecture")
         .evaluate((video: HTMLVideoElement) => video.ended && video.paused),
     ).toBe(true);
+    // The logged-out refresh's synthetic 401 is the only expected browser error.
     const unexpectedErrors = actions.filter(
       (entry) =>
         (entry.startsWith("CONSOLE_ERROR:") ||
           entry.startsWith("PAGE_ERROR:") ||
           entry.startsWith("WORKER_CONSOLE_ERROR:")) &&
-        !entry.includes("status of 401 (Unauthorized)"),
+        entry !==
+          "CONSOLE_ERROR:Failed to load resource: the server responded with a status of 401 (Unauthorized)",
     );
     expect(unexpectedErrors).toEqual([]);
   } finally {

@@ -170,6 +170,7 @@ it("opens LTI straight from a recording row and only for launchable rows", async
   expect(onRecording).toHaveBeenCalledExactlyOnceWith(
     recordings[0]!.launchHandle,
   );
+  expect(actions()[0]!.closest("[hidden]")).toBeNull();
   const consumed = new Set([recordings[0]!.launchHandle]);
   // Consumed by an expired, timed-out or failed open: not a success.
   await ui.render(render(consumed));

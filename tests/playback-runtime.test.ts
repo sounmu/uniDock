@@ -309,7 +309,9 @@ it.each(["paused", "blocked-autoplay"] as const)(
   f.now = binding.deadline + 60000;
   const authorization = await f.runtime.lease(address, binding);
   if (!authorization) throw new Error("native resume was not authorized");
-  expect(authorization.binding.deadline).toBeGreaterThan(f.ports.now());
+  // The player renews every 20 s and accepts at most 71 s of lease.
+  expect(authorization.binding.deadline).toBeGreaterThan(f.ports.now() + 20000);
+  expect(authorization.binding.deadline).toBeLessThanOrEqual(f.ports.now() + 71000);
   expect(authorization.binding.runId).toBe(binding.runId);
   expect(authorization.binding.token).toBe(binding.token);
   expect(snapshot(await status()).nativeResumeAvailable).toBe(false);
@@ -1262,8 +1264,9 @@ describe("immediate ordered playlist runtime", () => {
       runId: original.runId,
       token: original.token,
     });
-    expect(resumed.binding.deadline).toBeGreaterThan(dormantNow);
-    expect(resumed.leaseUntil).toBeGreaterThan(dormantNow);
+    expect(resumed.binding.deadline).toBeGreaterThan(dormantNow + 20000);
+    expect(resumed.leaseUntil).toBeGreaterThan(dormantNow + 20000);
+    expect(resumed.leaseUntil).toBeLessThanOrEqual(dormantNow + 71000);
     expect(f.controls).toEqual(["pause", "resume"]);
     expect(f.opened).toHaveLength(1);
     expect(f.released).toEqual([]);

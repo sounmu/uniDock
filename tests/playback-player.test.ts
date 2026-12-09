@@ -510,9 +510,17 @@ it("revocation pauses media recovered by the page after an adapter failure", asy
 it("retries autoplay denial once muted and reports fixed diagnostic codes", async () => {
   const onDiagnostic = vi.fn();
   const { video, play, player } = fixture({ onDiagnostic });
-  play.mockRejectedValueOnce(new DOMException("Denied", "NotAllowedError"));
+  const mutedAtPlay: boolean[] = [];
+  play
+    .mockImplementationOnce(async () => {
+      mutedAtPlay.push(video.muted);
+      throw new DOMException("Denied", "NotAllowedError");
+    })
+    .mockImplementationOnce(async () => {
+      mutedAtPlay.push(video.muted);
+    });
   expect(await player.start()).toEqual({ state: "playing" });
-  expect(video.muted).toBe(true);
+  expect(mutedAtPlay).toEqual([false, true]);
   expect(onDiagnostic).toHaveBeenCalledWith("MUTED_RETRY");
 });
 
