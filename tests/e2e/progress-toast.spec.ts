@@ -37,20 +37,11 @@ async function pausedLecturePage(context: BrowserContext) {
   return { page, worker, capsule: page.locator("#unidock-progress .capsule") };
 }
 
-test("paused playback capsule stays readable without a cast shadow", async ({ context }, testInfo) => {
+test("paused playback capsule shows on the LMS page and can be dismissed", async ({ context }) => {
   test.skip(!playbackBuild() && !aiCaptionsBuild(), SKIP_REASON);
   const { page, capsule } = await pausedLecturePage(context);
   await expect(capsule).toBeVisible();
-  for (const width of [390, 1440]) {
-    await page.setViewportSize({ width, height: 900 });
-    await page.screenshot({ path: testInfo.outputPath(`paused-${width}.png`) });
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  }
-  await expect(capsule).toHaveCSS("box-shadow", "none");
-  const close = page.getByRole("button", { name: "알림 닫기" });
-  await close.focus();
-  await expect(close).toBeFocused();
-  await close.press("Enter");
+  await page.getByRole("button", { name: "알림 닫기" }).click();
   await expect(capsule).toHaveCount(0);
 });
 

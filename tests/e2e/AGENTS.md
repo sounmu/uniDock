@@ -1,15 +1,15 @@
 # tests/e2e/
 
 ## OVERVIEW
-Playwright specs that drive the real built MV3 extension in Chromium against synthetic HTTPS LMS/CDN/caption/stats servers. Distinct domain: different runner, needs a prior build, and runs serially (36 files, 10.3k LOC, ~9 matrix points).
+Playwright specs that drive the real built MV3 extension in Chromium against synthetic HTTPS LMS/CDN/caption/stats servers. Distinct domain: different runner, needs a prior build, and runs serially (23 files, 4.4k LOC, ~9 matrix points).
 
 ## WHERE TO LOOK
 | Task | Location | Notes |
 |------|----------|-------|
-| Fake LMS / CDN server | `synthetic-server.ts` | `syntheticServer(...)` (19 specs), `textPdf(text)`; configurable pagination + course selectors |
+| Fake LMS / CDN server | `synthetic-server.ts` | `syntheticServer(...)` (13 specs), `textPdf(text)`; configurable pagination + course selectors |
 | Feature-build gates | `build-shape.ts` | `playbackBuild()`, `aiCaptionsBuild()` read `.output/chrome-mv3/manifest.json`; missing/invalid manifest = feature off |
-| Playback lifecycle | `playlist-playback.spec.ts` | 2,617 LOC, largest spec |
-| AI caption upload/poll/cancel | `ai-captions-lifecycle.spec.ts` | 896 LOC; uses `../fixtures/media/tail.mp4`; closes and reopens the panel mid-capture and mid-upload, and counts offscreen documents with `chrome.runtime.getContexts` |
+| Playback lifecycle | `playlist-playback.spec.ts` | ~670 LOC |
+| AI caption upload/poll/cancel | `ai-captions-lifecycle.spec.ts` | ~810 LOC, largest spec; uses `../fixtures/media/tail.mp4`; closes and reopens the panel mid-capture and mid-upload, and counts offscreen documents with `chrome.runtime.getContexts` |
 | Broad smoke | `synthetic-lms.spec.ts` | uses both build-shape gates |
 | Analytics consent | `analytics-consent.spec.ts` | run through `npm run test:e2e:analytics` only (see below) |
 
@@ -36,4 +36,4 @@ npm run test:e2e:analytics    # scripts/test-analytics-e2e.mjs: core build + sta
 - Hitting live LMS, CDN, caption, or stats hosts, or widening `host-resolver-rules` beyond the synthetic server.
 - Running a spec against a stale `.output/`: every script rebuilds first, while bare `npx playwright test` does not.
 - Reusing a browser profile across tests, or skipping the `finally` cleanup.
-- `eslint-disable no-explicit-any` beyond the two existing page-fixture specs (`ku-initialization-lifecycle`, player fixture), which document why.
+- `eslint-disable no-explicit-any` beyond the existing page-fixture spec (`ku-initialization-lifecycle`), which documents why.

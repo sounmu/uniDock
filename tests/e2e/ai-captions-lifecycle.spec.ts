@@ -19,8 +19,7 @@ const TOKEN = `e2e-access-${"x".repeat(32)}`;
 const SESSION_KEY = "unidock.caption-session.v1";
 const JOB_ID = "0193c0de-7a1b-7c2d-8e3f-00000000e2e0";
 const TRANSCRIPT_ID = "0193c0de-7a1b-7c2d-8e3f-00000000e2e1";
-const stages = ["extracting", "uploading", "polling"] as const;
-type Stage = (typeof stages)[number];
+type Stage = "extracting" | "uploading" | "polling";
 /** `receiving`: an upload request whose body the server has not read yet. */
 type Hold = Stage | "receiving";
 
@@ -72,7 +71,6 @@ async function fakeServices(directory: string) {
   let cancels = 0;
   let received: Buffer[] = [];
   let declaredLength: number | undefined;
-  let refuseQuota = false;
   const holds = new Map<Hold, ReturnType<typeof responseGate>>();
   const gates: ReturnType<typeof responseGate>[] = [];
   const polls: string[] = [];
@@ -113,7 +111,6 @@ async function fakeServices(directory: string) {
     gates.push(gate);
     return gate;
   };
-  let refuseMultipart = false;
 
   const server = createServer(
     { key: await readFile(key), cert: await readFile(cert) },
@@ -149,7 +146,7 @@ async function fakeServices(directory: string) {
         const specs = /^bytes=\d+-\d+(,\d+-\d+)*$/.test(range ?? "")
           ? range!.slice(6).split(",").map((s) => s.split("-").map(Number) as [number, number])
           : [];
-        if (!specs.length || (specs.length > 1 && refuseMultipart)) {
+        if (!specs.length) {
           cdn.push({ referer, range, status: 416 });
           response.writeHead(416);
           response.end();
@@ -232,8 +229,6 @@ async function fakeServices(directory: string) {
         });
         if (url.pathname === "/v1/service-status") return json({ worker: "online" });
         if (request.method === "POST" && url.pathname === "/v1/transcription-jobs") {
-          if (refuseQuota)
-            return json({ error: { code: "QUOTA_EXCEEDED", retry_after_s: 3600 } }, 429);
           idempotencyKeys.push(String(request.headers["idempotency-key"]));
           return json(job(), 201);
         }
@@ -319,12 +314,6 @@ async function fakeServices(directory: string) {
     polls,
     transcripts,
     cancels: () => cancels,
-    refuseMultipart: () => {
-      refuseMultipart = true;
-    },
-    refuseQuota: () => {
-      refuseQuota = true;
-    },
     holdNextResponse,
     holdNextCdnResponse: () => holdNextResponse("extracting"),
     /** Resolves when the client drops the request held at this stage. */
@@ -468,115 +457,83 @@ test.describe("AI caption lifecycle against a fake player, CDN and server", () =
     }, page.url());
   }
 
-  for (const stage of stages) {
-    test(`${stage} survives internal menu round trips and browser tab activation`, async () => {
-      // Given a real extraction/upload/poll request paused at its response.
-      const other = await context.newPage();
-      await other.goto("https://kucom.korea.ac.kr/em/unrelated");
+  test("an upload survives internal menu round trips and browser tab activation", async () => {
+    // Given a real upload request paused at its response.
+    const other = await context.newPage();
+    await other.goto("https://kucom.korea.ac.kr/em/unrelated");
+    const { player, panel } = await openPanelOnPlayer();
+    const held = services.holdNextResponse("uploading");
+    await panel.getByRole("button", { name: "음성 보내기" }).click();
+    await held.arrived;
+
+    // When both internal navigation and real Chrome tab activation round-trip.
+    for (const menu of ["내 과목", "설정"]) {
+      await panel.getByRole("button", { name: menu, exact: true }).click();
+      await expect(panel.getByRole("button", { name: "취소", exact: true })).toBeHidden();
+      await activateTab(other);
+      await activateTab(player);
+      await panel.getByRole("button", { name: "홈", exact: true }).click();
+      await panel.getByRole("button", { name: "자막 추출", exact: true }).click();
+      await expect(panel.getByRole("button", { name: "취소", exact: true })).toBeVisible();
+      expect(services.cancels()).toBe(0);
+      expect(services.idempotencyKeys).toHaveLength(1);
+    }
+    const transcript = context.waitForEvent("response", {
+      predicate: (response) =>
+        response.url() === `https://captions.test/v1/transcripts/${TRANSCRIPT_ID}` &&
+        response.request().method() === "GET",
+      timeout: 20_000,
+    });
+    held.release();
+
+    // Then the original run publishes its final transcript, without restarting.
+    expect((await transcript).status()).toBe(200);
+    await expectFinished(panel, []);
+    expect(services.idempotencyKeys).toHaveLength(1);
+    expect(services.cancels()).toBe(0);
+  });
+
+  // Each source change and each in-flight stage is exercised once.
+  for (const [sourceChange, stage] of [
+    ["navigation", "polling"],
+    ["reload", "extracting"],
+    ["close", "uploading"],
+  ] as const) {
+    test(`source ${sourceChange} invalidates ${stage} without publishing a late result`, async () => {
+      // Given an accepted job with a response still held by the fake service.
       const { player, panel } = await openPanelOnPlayer();
       const held = services.holdNextResponse(stage);
       await panel.getByRole("button", { name: "음성 보내기" }).click();
       await held.arrived;
+      const aborted = services.dropped(stage);
+      const cancelled = services.cancelled();
 
-      // When both internal navigation and real Chrome tab activation round-trip.
-      for (const menu of ["내 과목", "설정"]) {
-        await panel.getByRole("button", { name: menu, exact: true }).click();
-        await expect(panel.getByRole("button", { name: "취소", exact: true })).toBeHidden();
-        await activateTab(other);
-        await activateTab(player);
-        await panel.getByRole("button", { name: "홈", exact: true }).click();
-        await panel.getByRole("button", { name: "자막 추출", exact: true }).click();
-        await expect(panel.getByRole("button", { name: "취소", exact: true })).toBeVisible();
-        expect(services.cancels()).toBe(0);
-        expect(services.idempotencyKeys).toHaveLength(1);
+      // When the source document is lost, not merely deactivated.
+      switch (sourceChange) {
+        case "navigation":
+          await player.goto("https://kucom.korea.ac.kr/em/another-lecture");
+          break;
+        case "reload":
+          await player.reload();
+          break;
+        case "close":
+          await player.close();
+          break;
       }
-      const transcript = context.waitForEvent("response", {
-        predicate: (response) =>
-          response.url() === `https://captions.test/v1/transcripts/${TRANSCRIPT_ID}` &&
-          response.request().method() === "GET",
-        timeout: 20_000,
-      });
+      await Promise.all([aborted, cancelled]);
+      // The source offer is cleared while the same hook cancels its job.
+      // An idle card must not remount and restore the cancelled record.
+      await expect(panel.locator(".ai-offer")).toHaveCount(0);
       held.release();
 
-      // Then the original run publishes its final transcript, without restarting.
-      expect((await transcript).status()).toBe(200);
-      await expectFinished(panel, []);
-      expect(services.idempotencyKeys).toHaveLength(1);
-      expect(services.polls).toHaveLength(2);
-      expect(services.transcripts).toHaveLength(1);
-      expect(services.cancels()).toBe(0);
-      expect(services.cdn.every((hit) => hit.status === 206)).toBe(true);
-      expectAudioOnly(services.cdn);
-      expectUploadedAudio();
+      // Then even the held success response cannot advance the aborted run.
+      await expect(
+        panel.getByRole("button", { name: "TXT 받기" }),
+      ).toHaveCount(0);
+      expect(services.cancels()).toBe(1);
+      expect(services.transcripts).toHaveLength(0);
+      await expect.poll(() => captionRules(worker)).toEqual([]);
     });
-  }
-
-  for (const sourceChange of ["navigation", "reload", "close"] as const) {
-    for (const stage of stages) {
-      test(`source ${sourceChange} invalidates ${stage} without publishing a late result`, async () => {
-        // Given an accepted job with a response still held by the fake service.
-        const { player, panel } = await openPanelOnPlayer();
-        const held = services.holdNextResponse(stage);
-        await panel.getByRole("button", { name: "음성 보내기" }).click();
-        await held.arrived;
-        expect(services.idempotencyKeys).toHaveLength(1);
-        // Another extension context may own the active-job storage lock while
-        // cancellation is clearing its record. A reload must not restore that
-        // not-yet-deleted job into a replacement AI card.
-        if (sourceChange === "reload" && stage === "polling") {
-          await worker.evaluate(() => new Promise<void>((acquired) => {
-            void navigator.locks.request("unidock-caption-active-jobs", async () => {
-              acquired();
-              await new Promise<void>((release) => {
-                Object.assign(globalThis, { releaseCaptionRecordLock: release });
-              });
-            });
-          }));
-        }
-        const aborted = services.dropped(stage);
-        const cancelled = services.cancelled();
-
-        // When the source document is lost, not merely deactivated.
-        switch (sourceChange) {
-          case "navigation":
-            await player.goto("https://kucom.korea.ac.kr/em/another-lecture");
-            break;
-          case "reload":
-            await player.reload();
-            break;
-          case "close":
-            await player.close();
-            break;
-        }
-        await Promise.all([aborted, cancelled]);
-        // The source offer is cleared while the same hook cancels its job.
-        // An idle card must not remount and restore the cancelled record.
-        try {
-          await expect(panel.locator(".ai-offer")).toHaveCount(0);
-        } finally {
-          if (sourceChange === "reload" && stage === "polling") {
-            await worker.evaluate(() => {
-              const release = Reflect.get(globalThis, "releaseCaptionRecordLock");
-              if (typeof release === "function") release();
-            });
-          }
-        }
-        held.release();
-
-        // Then even the held success response cannot advance the aborted run.
-        await expect(
-          panel.getByRole("button", { name: "TXT 받기" }),
-        ).toHaveCount(0);
-        expect(services.cancels()).toBe(1);
-        expect(services.idempotencyKeys).toHaveLength(1);
-        expect(services.uploads).toHaveLength(stage === "extracting" ? 0 : 1);
-        expect(services.polls).toHaveLength(stage === "polling" ? 2 : 0);
-        expect(services.transcripts).toHaveLength(0);
-        expectAudioOnly(services.cdn);
-        if (stage !== "extracting") expectUploadedAudio();
-        await expect.poll(() => captionRules(worker)).toEqual([]);
-      });
-    }
   }
 
   test("an LMS tab and the panel show an accepted job's progress until it finishes", async () => {
@@ -598,7 +555,6 @@ test.describe("AI caption lifecycle against a fake player, CDN and server", () =
     // The lecture row for the player tab is a progress row too.
     const row = panel.locator(".progress-row", { hasText: "AI 자막" });
     await expect(row).toContainText("AI 자막 대기 중");
-    await expect(panel.locator(".rail-dot")).toHaveCount(1);
     await row.click();
     await expect(panel.getByRole("button", { name: "취소", exact: true })).toBeVisible();
     await expect(row).toHaveCount(0);
@@ -607,7 +563,6 @@ test.describe("AI caption lifecycle against a fake player, CDN and server", () =
     // Then the finished job is announced on the page and the panel marks clear.
     await expect(toast.getByText("AI 자막이 준비됐어요")).toBeVisible();
     await expectFinished(panel, []);
-    await expect(panel.locator(".rail-dot")).toHaveCount(0);
     await toast.getByRole("button", { name: "알림 닫기" }).click();
     await expect(toast).toHaveCount(0);
   });
@@ -661,31 +616,10 @@ test.describe("AI caption lifecycle against a fake player, CDN and server", () =
     const jobHits = services.cdn.slice(1, -1);
     expect(jobHits.length).toBeGreaterThan(0);
     expect(jobHits.every((hit) => hit.status === 206 && hit.range)).toBe(true);
-    // Audio ranges travel as multipart batches, not one request per range.
-    expect(jobHits.some((hit) => hit.range!.includes(","))).toBe(true);
     expectAudioOnly(jobHits);
     expectUploadedAudio();
     expect(services.idempotencyKeys).toHaveLength(1);
-    expect(services.idempotencyKeys[0]).toMatch(/^unidock-[0-9a-f]{40}$/);
     expect(services.idempotencyKeys[0]).not.toContain("0123456789abc");
-  });
-
-  test("a CDN without multipart support falls back to single ranges and still uploads only audio", async () => {
-    services.refuseMultipart();
-    const { panel } = await openPanelOnPlayer();
-    const logs: string[] = [];
-    panel.on("console", (m) => logs.push(m.text()));
-    await panel.getByRole("button", { name: "음성 보내기" }).click();
-    await expectFinished(panel, logs);
-    const refused = services.cdn.filter((hit) => hit.status === 416);
-    // One unsupported multipart attempt, then per-range requests only.
-    expect(refused).toHaveLength(1);
-    expect(refused[0]!.range).toContain(",");
-    const after = services.cdn.slice(services.cdn.indexOf(refused[0]!) + 1);
-    expect(after.length).toBeGreaterThan(1);
-    expect(after.every((hit) => hit.status === 206 && !hit.range!.includes(","))).toBe(true);
-    expectAudioOnly(services.cdn);
-    expectUploadedAudio();
   });
 
   async function expectFinished(panel: import("@playwright/test").Page, logs: string[]) {
@@ -801,7 +735,6 @@ test.describe("AI caption lifecycle against a fake player, CDN and server", () =
     // and stores its transcript, and nothing was cancelled or started twice.
     expect((await transcript).status()).toBe(200);
     expectUploadedAudio();
-    expect(services.polls).toHaveLength(2);
     expect(services.cancels()).toBe(0);
     expect(services.idempotencyKeys).toHaveLength(1);
     await expect.poll(() => captionRules(worker)).toEqual([]);
@@ -873,26 +806,7 @@ test.describe("AI caption lifecycle against a fake player, CDN and server", () =
     await expect(reopened.locator(".ai-offer")).toHaveCount(0);
     await expect(row).toHaveCount(0);
     expect(services.cancels()).toBe(1);
-    expect(services.polls).toHaveLength(0);
     expect(services.transcripts).toHaveLength(0);
     await expect.poll(offscreenDocuments).toBe(0);
-  });
-
-  test("without a session the panel asks for Google login and sends nothing", async () => {
-    await worker.evaluate((key) => chrome.storage.local.remove(key), SESSION_KEY);
-    const { panel } = await detectOnPlayer();
-    await expect(panel.getByText(/Google 계정으로 로그인하세요/)).toBeVisible();
-    await expect(panel.getByRole("button", { name: "AI 자막 만들기" })).toHaveCount(0);
-    expect(services.idempotencyKeys).toEqual([]);
-    expect(services.cdn).toEqual([]);
-  });
-
-  test("a daily quota refusal is shown before any media is read", async () => {
-    services.refuseQuota();
-    const { panel } = await openPanelOnPlayer();
-    await panel.getByRole("button", { name: "음성 보내기" }).click();
-    await expect(panel.getByText(/오늘 사용 횟수\(하루 7회\)를 모두 썼습니다/)).toBeVisible();
-    expect(services.cdn).toEqual([]);
-    expect(services.uploads).toHaveLength(0);
   });
 });

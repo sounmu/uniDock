@@ -67,10 +67,13 @@ test("install and update reconnect an already open LMS tab without a reload", as
               .getByRole("button", { name: "내 과목", exact: true })
               .click({ timeout: 3000 })
               .catch(() => {});
-            await panel.waitForTimeout(300);
             return panel
               .getByRole("button", { name: /Synthetic Operating Systems/ })
-              .isVisible();
+              .waitFor({ state: "visible", timeout: 3000 })
+              .then(
+                () => true,
+                () => false,
+              );
           },
           { timeout: 15000 },
         )

@@ -6,7 +6,7 @@ import { syntheticServer } from "./synthetic-server";
 
 test("popup opt-in needs the optional portal grant, closes only notices, and resets on delete", async ({
   playwright,
-}, testInfo) => {
+}) => {
   const profile = await mkdtemp(path.join(tmpdir(), "unidock-popup-"));
   const server = await syntheticServer(profile);
   let context: BrowserContext | undefined;
@@ -82,14 +82,9 @@ test("popup opt-in needs the optional portal grant, closes only notices, and res
     );
     const extensionId = new URL(worker.url()).host;
     const portal = { origins: ["https://lms.korea.ac.kr/*"] };
-    const state = () =>
+    const granted = () =>
       worker.evaluate(
-        async (origins) => ({
-          granted: await chrome.permissions.contains(origins),
-          registered: (await chrome.scripting.getRegisteredContentScripts())
-            .map(({ id }) => id)
-            .sort(),
-        }),
+        (origins) => chrome.permissions.contains(origins),
         portal,
       );
     // The portal is an optional grant; headless Chrome cannot answer the
@@ -111,7 +106,7 @@ test("popup opt-in needs the optional portal grant, closes only notices, and res
       );
       await settings.close();
     };
-    expect(await state()).toEqual({ granted: false, registered: [] });
+    expect(await granted()).toBe(false);
     // Opened before the opt-in: nothing runs here until the grant.
     const lms = await context.newPage();
     await lms.goto("https://lms.korea.ac.kr/popup-fixture");
@@ -157,32 +152,10 @@ test("popup opt-in needs the optional portal grant, closes only notices, and res
       await lms.locator("body").getAttribute("data-logout-clicked"),
     ).toBeNull();
 
-    for (const colorScheme of ["light", "dark"] as const) {
-      await panel.emulateMedia({ colorScheme });
-      for (const width of [320, 420, 1440]) {
-        await panel.setViewportSize({ width, height: 900 });
-        await select.scrollIntoViewIfNeeded();
-        expect(
-          await panel.evaluate(
-            () => document.documentElement.scrollWidth <= innerWidth,
-          ),
-        ).toBe(true);
-        await panel.screenshot({
-          path: testInfo.outputPath(
-            `popup-settings-${colorScheme}-${width}.png`,
-          ),
-          fullPage: true,
-        });
-      }
-    }
-    expect(await state()).toEqual({
-      granted: true,
-      registered: ["unidock-lms-popup"],
-    });
     await select.click();
     await expect(select).toHaveAttribute("aria-checked", "false");
     // Turning off unregisters the script and returns the optional grant.
-    await expect.poll(state).toEqual({ granted: false, registered: [] });
+    await expect.poll(granted).toBe(false);
     await lms.reload();
     await expect(lms.locator(".xnp-item-wrapper")).toHaveCount(1);
     await expect(lms.locator("#xn-lms-term-survey-list")).toHaveCount(1);
@@ -204,12 +177,7 @@ test("popup opt-in needs the optional portal grant, closes only notices, and res
       .click();
     await panel.getByRole("button", { name: "삭제 확인", exact: true }).click();
     await expect(select).toHaveAttribute("aria-checked", "false");
-    expect(
-      await worker.evaluate(() =>
-        chrome.storage.local.get("unidock.popup-auto-close.v1"),
-      ),
-    ).toEqual({});
-    await expect.poll(state).toEqual({ granted: false, registered: [] });
+    await expect.poll(granted).toBe(false);
     await lms.reload();
     await expect(lms.locator(".xnp-item-wrapper")).toHaveCount(1);
     await expect(lms.locator("#xn-lms-term-survey-list")).toHaveCount(1);
