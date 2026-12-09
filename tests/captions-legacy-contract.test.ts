@@ -64,6 +64,7 @@ it.each([
   "cookie=secret",
   "&lt;script&gt;alert(1)&lt;/script&gt;",
   "WEBVTT\n\n",
+  '{"text":"window.captionScriptList = [];"}',
 ])("refuses unsafe/empty text %s", (value) =>
   expect(() => captionToText(value)).toThrow(),
 );
@@ -93,9 +94,4 @@ it("matches regenerated Python Korean caption and TXT contracts", async () => {
   const fixture = (await import("./fixtures/python-captions.json")).default;
   for (const sample of fixture.cases)
     expect(normalizeCaptions(sample.tracks).captions).toEqual(sample.expected);
-});
-it("rejects JavaScript disguised as a JSON caption field", () => {
-  expect(() =>
-    captionToText('{"text":"window.captionScriptList = [];"}'),
-  ).toThrow("UNSAFE_CAPTION");
 });

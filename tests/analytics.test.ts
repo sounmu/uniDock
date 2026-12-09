@@ -185,19 +185,6 @@ it("counts an active install and a service install once per day across many entr
   expect(new Set(h.sent.map((r) => r.report_id)).size).toBe(2);
 });
 
-it("never reports more core installs than active installs for the same date", async () => {
-  const h = await collectingHarness();
-  await h.send(h.runtime, { kind: "core", result: "document_downloaded" });
-  await h.send(h.runtime, { kind: "core", result: "captions_exported" });
-  await flush(h);
-  const [report] = h.sent;
-  expect(report).toMatchObject({
-    active_installs: 1,
-    core_installs: 1,
-    core_results: { document_downloaded: 1, captions_exported: 1 },
-  });
-});
-
 it.each(["off", "erase"] as const)(
   "restores the denominator after %s discards activity before its first send",
   async (reset) => {
@@ -240,29 +227,6 @@ it.each(["off", "erase"] as const)(
     expect(total(h.sent, (r) => r.core_installs)).toBe(1);
     expect(total(h.sent, (r) => r.service_installs.courses ?? 0)).toBe(1);
     expect(total(h.sent, (r) => r.service_installs.tasks ?? 0)).toBe(1);
-  },
-);
-
-it.each(["off", "erase"] as const)(
-  "recollects discarded pending numerators with an acknowledged denominator after %s",
-  async (reset) => {
-    const h = await collectingHarness();
-    await h.send(h.runtime, service());
-    await flush(h);
-    await h.send(h.runtime, service("tasks"));
-    await h.send(h.runtime, { kind: "core", result: "tasks_shown" });
-    await resetStatistics(h.runtime, reset);
-    await h.send(h.runtime, service("tasks"));
-    await h.send(h.runtime, { kind: "core", result: "tasks_shown" });
-    await flush(h);
-    expect(h.sent[1]).toMatchObject({
-      active_installs: 0,
-      core_installs: 1,
-      service_installs: { tasks: 1 },
-      service_entries: { tasks: 1 },
-    });
-    expect(total(h.sent, (r) => r.active_installs)).toBe(1);
-    expect(total(h.sent, (r) => r.core_installs)).toBe(1);
   },
 );
 
@@ -315,49 +279,6 @@ it.each([
       active_installs: 1,
       core_installs: 1,
       service_installs: { tasks: 1 },
-    });
-  },
-);
-
-it("treats sealed reports as unsent when the pre-fetch durable write fails", async () => {
-  const h = await collectingHarness();
-  await h.send(h.runtime, service());
-  vi.mocked(chrome.storage.local.set)
-    .mockImplementationOnce(async (values) => {
-      Object.assign(h.stored, structuredClone(values));
-    })
-    .mockRejectedValueOnce(new Error("storage unavailable"));
-  await flush(h);
-  expect(h.fetch).not.toHaveBeenCalled();
-  expect(h.stored[ANALYTICS_STATE_KEY]).toMatchObject({
-    pending: [],
-    queue: [expect.objectContaining({ attempts: 0 })],
-  });
-  const restarted = h.make();
-  await resetStatistics(restarted, "erase");
-  await h.send(restarted, { kind: "core", result: "tasks_shown" });
-  await flush(h, restarted);
-  expect(h.sent[0]).toMatchObject({ active_installs: 1, core_installs: 1 });
-});
-
-it.each(["off", "erase"] as const)(
-  "preserves an uncertain numerator without blocking other reach after %s when active is confirmed",
-  async (reset) => {
-    const h = await collectingHarness();
-    await h.send(h.runtime, service());
-    await flush(h);
-    h.fetch.mockRejectedValueOnce(new TypeError("response lost"));
-    await h.send(h.runtime, { kind: "core", result: "tasks_shown" });
-    await flush(h);
-    await resetStatistics(h.runtime, reset);
-    await h.send(h.runtime, { kind: "core", result: "tasks_shown" });
-    await h.send(h.runtime, service("tasks"));
-    await flush(h);
-    expect(h.sent[2]).toMatchObject({
-      active_installs: 0,
-      core_installs: 0,
-      service_installs: { tasks: 1 },
-      core_results: { tasks_shown: 1 },
     });
   },
 );

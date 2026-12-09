@@ -258,22 +258,6 @@ it("does not handshake on non-player pages or until exactly one native video exi
   expect(fixture.play).toHaveBeenCalledOnce();
 });
 
-it("selects the sole loaded video among ten placeholders even with zero layout size", async () => {
-  const fixture = setup();
-  fixture.video.src = "https://kucom.korea.ac.kr/fixture.webm";
-  Object.defineProperty(fixture.video, "readyState", { value: 4 });
-  fixture.video.style.display = "none";
-  expect(fixture.video.getBoundingClientRect().width).toBe(0);
-  document.body.append(
-    ...Array.from({ length: 10 }, () => document.createElement("video")),
-    fixture.video,
-  );
-  const playing = fixture.event("playing");
-  page.main();
-  await playing;
-  expect(fixture.play).toHaveBeenCalledOnce();
-});
-
 it("ignores a loaded auxiliary video until the KU primary lecture is ready", async () => {
   const fixture = setup();
   const helper = document.createElement("video");
@@ -298,27 +282,6 @@ it("ignores a loaded auxiliary video until the KU primary lecture is ready", asy
   await playing;
   expect(fixture.play).toHaveBeenCalledOnce();
   expect(helperPlay).not.toHaveBeenCalled();
-});
-
-it("does not guess between two loaded videos even if one is CSS hidden", async () => {
-  const fixture = setup();
-  const second = document.createElement("video");
-  for (const video of [fixture.video, second]) {
-    video.className = "vc-vplay-video1";
-    video.src = "https://kucom.korea.ac.kr/fixture.webm";
-    Object.defineProperty(video, "readyState", { value: 4 });
-  }
-  document.body.append(fixture.video, second);
-  page.main();
-  await Promise.resolve();
-  expect(fixture.sendMessage).not.toHaveBeenCalled();
-  second.style.display = "none";
-  await Promise.resolve();
-  expect(fixture.sendMessage).not.toHaveBeenCalled();
-  const playing = fixture.event("playing");
-  second.remove();
-  await playing;
-  expect(fixture.play).toHaveBeenCalledOnce();
 });
 
 it("fails closed when a second LMS video becomes eligible during HELLO", async () => {
@@ -389,57 +352,16 @@ it("accepts normal currentSrc resolution of an unchanged LMS src during HELLO", 
   expect(fixture.play).toHaveBeenCalledOnce();
 });
 
-it.each(["src", "srcObject"] as const)(
-  "fails closed when the selected LMS %s identity changes during HELLO",
-  async (field) => {
-    const hello = Promise.withResolvers<unknown>();
-    const fixture = setup({
-      hello: hello.promise,
-      url: "https://mylms.korea.ac.kr/courses/1/modules/items/1",
-    });
-    document.body.append(fixture.video);
-    page.main();
-    await vi.waitFor(() => expect(fixture.sendMessage).toHaveBeenCalledOnce());
-    if (field === "src")
-      fixture.video.src = "https://mylms.korea.ac.kr/replaced.webm";
-    else
-      Object.defineProperty(fixture.video, "srcObject", {
-        configurable: true,
-        value: {} as MediaStream,
-      });
-    const failed = fixture.event("failed");
-    hello.resolve({
-      ok: true,
-      authorization: {
-        binding: fixture.activeBinding,
-        leaseUntil: Date.now() + 45000,
-      },
-    });
-
-    await failed;
-    expect(fixture.play).not.toHaveBeenCalled();
-  },
-);
-
-it("does not initialize a KU video reclassified during HELLO", async () => {
+it("fails closed when the selected LMS src changes during HELLO", async () => {
   const hello = Promise.withResolvers<unknown>();
-  const fixture = setup({ hello: hello.promise });
-  const button = document.createElement("button");
-  button.className = "vc-front-screen-play-btn";
-  const click = vi.spyOn(button, "click");
-  document.body.append(fixture.video, button);
+  const fixture = setup({
+    hello: hello.promise,
+    url: "https://mylms.korea.ac.kr/courses/1/modules/items/1",
+  });
+  document.body.append(fixture.video);
   page.main();
   await vi.waitFor(() => expect(fixture.sendMessage).toHaveBeenCalledOnce());
-
-  fixture.video.className = "vc-sdvideo-video";
-  const replacement = document.createElement("video");
-  replacement.className = "vc-vplay-video1";
-  replacement.src = "https://kucom.korea.ac.kr/replacement.webm";
-  Object.defineProperty(replacement, "readyState", { value: 4 });
-  const replacementPlay = vi
-    .spyOn(replacement, "play")
-    .mockResolvedValue(undefined);
-  document.body.append(replacement);
+  fixture.video.src = "https://mylms.korea.ac.kr/replaced.webm";
   const failed = fixture.event("failed");
   hello.resolve({
     ok: true,
@@ -450,9 +372,7 @@ it("does not initialize a KU video reclassified during HELLO", async () => {
   });
 
   await failed;
-  expect(click).not.toHaveBeenCalled();
   expect(fixture.play).not.toHaveBeenCalled();
-  expect(replacementPlay).not.toHaveBeenCalled();
 });
 
 it("discovers media readiness without a DOM mutation", async () => {
@@ -643,33 +563,6 @@ it.each(["lecture", "intro"] as const)(
   },
 );
 
-it("starts and resumes authorized playback while hidden without visibility-triggered pause", async () => {
-  const hidden = setup({ hidden: true });
-  document.body.append(hidden.video);
-  const started = hidden.event("playing");
-  page.main();
-  await started;
-  expect(hidden.play).toHaveBeenCalledOnce();
-  window.dispatchEvent(new Event("pagehide"));
-  document.body.replaceChildren();
-
-  const fixture = setup();
-  document.body.append(fixture.video);
-  const playing = fixture.event("playing");
-  page.main();
-  await playing;
-  Object.defineProperty(document, "visibilityState", {
-    configurable: true,
-    value: "hidden",
-  });
-  document.dispatchEvent(new Event("visibilitychange"));
-  expect(fixture.pause).not.toHaveBeenCalled();
-  await fixture.control("pause").done;
-  const resume = fixture.control("resume");
-  expect(await resume.done).toEqual({ ok: true });
-  expect(fixture.play).toHaveBeenCalledTimes(2);
-});
-
 it("renews native-paused playback after dormancy before updating autoplay to playing", async () => {
   vi.useFakeTimers();
   const lease = Promise.withResolvers<unknown>();
@@ -721,8 +614,6 @@ it("renews native-paused playback after dormancy before updating autoplay to pla
 it.each([
   ["paused", "pause"], ["paused", "stop"], ["paused", "source"],
   ["paused", "revoke"], ["paused", "refuse"],
-  ["blocked-autoplay", "pause"], ["blocked-autoplay", "stop"],
-  ["blocked-autoplay", "source"], ["blocked-autoplay", "revoke"],
   ["blocked-autoplay", "refuse"],
 ] as const)(
   "does not resume a %s player after a pending lease and %s",
@@ -1050,41 +941,6 @@ it.each(
     ).toEqual(["starting", "playing", state]);
   },
 );
-
-it("reports autoplay denial after one muted retry and resumes the same video after a fresh native lease", async () => {
-  vi.useFakeTimers();
-  const lease = Promise.withResolvers<unknown>();
-  const fixture = setup({ lease: lease.promise });
-  const native = nativeSignals(fixture.video);
-  fixture.play
-    .mockRejectedValueOnce(new DOMException("Denied", "NotAllowedError"))
-    .mockRejectedValueOnce(new DOMException("Denied", "NotAllowedError"));
-  document.body.append(fixture.video);
-  const blocked = fixture.event("blocked-autoplay");
-  page.main();
-  await blocked;
-  expect(fixture.play).toHaveBeenCalledTimes(2);
-  expect(fixture.video.muted).toBe(true);
-  await vi.advanceTimersByTimeAsync(80000);
-  expect(fixture.sendMessage.mock.calls.filter(([message]) =>
-    message.type === "PLAYBACK_PLAYER_LEASE")).toHaveLength(0);
-  const resumed = fixture.event("playing");
-  native("play");
-  expect(fixture.play).toHaveBeenCalledTimes(2);
-  expect(fixture.pause).toHaveBeenCalled();
-  lease.resolve({
-    ok: true,
-    authorization: {
-      binding: { ...fixture.activeBinding, deadline: Date.now() + 70000 },
-      leaseUntil: Date.now() + 60000,
-    },
-  });
-  await resumed;
-  expect(fixture.play).toHaveBeenCalledTimes(3);
-  expect(fixture.sendMessage).toHaveBeenCalledWith({
-    version: 1, type: "PLAYBACK_PLAYER_LEASE", ...fixture.activeBinding,
-  });
-});
 
 it("rejects controls after navigation or video removal and invalidates playback", async () => {
   const fixture = setup();

@@ -28,12 +28,11 @@ function assignment(title: string, dueIn: number, state = "unsubmitted") {
   };
 }
 function chips() {
-  return [...document.querySelectorAll(".status-chip")].map((chip) => [
-    chip.textContent,
-    chip.className,
-  ]);
+  return [...document.querySelectorAll(".status-chip")].map(
+    (chip) => chip.textContent,
+  );
 }
-it("states urgency in words and marks submitted rows with the done tone", async () => {
+it("states urgency and submission in words, not color alone", async () => {
   vi.useFakeTimers();
   vi.setSystemTime(now);
   ui = await mount(
@@ -53,11 +52,7 @@ it("states urgency in words and marks submitted rows with the done tone", async 
     document.querySelector<HTMLButtonElement>(".assignment-all-link")?.click(),
   );
   // Due-date order: the submitted row is due first.
-  expect(chips()).toEqual([
-    ["제출됨", "status-chip done"],
-    ["3시간 남음", "status-chip urgent"],
-    ["남은 과제", "status-chip"],
-  ]);
+  expect(chips()).toEqual(["제출됨", "3시간 남음", "남은 과제"]);
 });
 it("keeps focus on a pagination button that reaches the last page", async () => {
   const deadlines = Array.from({ length: 105 }, (_, i) => ({

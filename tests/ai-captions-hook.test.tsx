@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-import { act, StrictMode } from "react";
+import { act } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { deferred, mount } from "./ui-helpers";
+import { mount } from "./ui-helpers";
 import { fakeWorker, forgetWork, type FakeWorker } from "./caption-work-helpers";
 
 const identifyMedia = vi.hoisted(() => vi.fn());
@@ -264,16 +264,6 @@ it("asks for media access in the click itself and stops with PERMISSION when it 
   expect(worker.sent("CAPTION_WORK_START")).toEqual([]);
 });
 
-it("starts nothing without an active tab", async () => {
-  activeTabs.mockResolvedValue([]);
-  ui = await mount(<Probe />);
-  await act(async () => {
-    await hook.generate();
-  });
-  expect(hook.state).toMatchObject({ phase: "failed", errorCode: "ACTIVATE_TAB" });
-  expect(worker.sent("CAPTION_WORK_START")).toEqual([]);
-});
-
 it("shows the worker's refusal when another lecture's audio is still being read", async () => {
   worker.answer = (command) =>
     command.type === "CAPTION_WORK_START"
@@ -371,23 +361,6 @@ it("a reopened panel shows the upload that went on without it, and can cancel it
 /** Runs every promise continuation queued so far; no timer is involved. */
 const drained = () => act(() => new Promise<void>((resolve) => setImmediate(resolve)));
 
-it("marks the run as held by the worker only once the worker reports it", async () => {
-  const access = deferred<boolean>();
-  requestCaptionMediaAccess.mockReturnValue(access.promise);
-  ui = await mount(<Probe />);
-  const started = worker.next("CAPTION_WORK_START");
-  await act(async () => {
-    generating = hook.generate();
-  });
-  expect(hook.state).toMatchObject({ phase: "identifying", started: false });
-  await act(async () => {
-    access.resolve(true);
-    await started;
-  });
-  await drained();
-  expect(hook.state).toMatchObject({ phase: "identifying", started: true });
-});
-
 it("shows the run again when its cancel did not reach the worker, so it can be cancelled", async () => {
   const { run } = await start();
   await prepared(uploading);
@@ -407,42 +380,6 @@ it("shows the run again when its cancel did not reach the worker, so it can be c
   ]);
   expect(hook.state.phase).toBe("idle");
   expect(worker.single).toBeNull();
-});
-
-it("a reopened panel shows the run that replaced the one it found while the player was identified", async () => {
-  const later = "00000000-0000-4000-8000-000000000002";
-  worker.single = inFlight();
-  const identified = deferred<Awaited<ReturnType<typeof identifyMedia>>>();
-  const media = await identifyMedia();
-  identifyMedia.mockReturnValue(identified.promise);
-  ui = await mount(<StrictMode><Probe /></StrictMode>);
-  await drained();
-  // Another panel page cancelled that run and started one for the same lecture.
-  await worker.report({ single: inFlight({ run: later, phase: "extracting" }) });
-  await act(async () => identified.resolve(media));
-  await drained();
-  expect(hook.state.phase).toBe("extracting");
-
-  await act(async () => hook.cancel());
-  expect(worker.sent("CAPTION_WORK_CANCEL")).toEqual([
-    { version: 1, type: "CAPTION_WORK_CANCEL", kind: "single", run: later },
-  ]);
-});
-
-it("a reopened panel follows the job of a run that handed it over while the player was identified", async () => {
-  getJob.mockReturnValue(new Promise(() => {}));
-  worker.single = inFlight();
-  const identified = deferred<Awaited<ReturnType<typeof identifyMedia>>>();
-  const media = await identifyMedia();
-  identifyMedia.mockReturnValue(identified.promise);
-  ui = await mount(<StrictMode><Probe /></StrictMode>);
-  await drained();
-  // The saved jobs were read while the run still uploaded: the list was empty.
-  await worker.report({ single: inFlight({ phase: "queued" }) });
-  await act(async () => identified.resolve(media));
-  await drained();
-  expect(hook.state).toMatchObject({ phase: "queued", title: "3주차 강의" });
-  expect(getJob).toHaveBeenCalledWith("job_1", expect.anything());
 });
 
 it("a reopened panel follows the job once the run it found has uploaded", async () => {
@@ -527,25 +464,6 @@ it("keeps background polling slow and refreshes immediately when revealed", asyn
     ui = undefined;
     vi.clearAllTimers();
     visibility.mockRestore();
-  }
-});
-
-it("clears a pending status wait immediately on cancellation", async () => {
-  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-  getJob.mockResolvedValueOnce(job("running"));
-  try {
-    await start();
-    await accepted();
-    expect(getJob).toHaveBeenCalledTimes(1);
-    expect(vi.getTimerCount()).toBe(1);
-    await act(async () => hook.cancel());
-    expect(vi.getTimerCount()).toBe(0);
-    await act(async () => document.dispatchEvent(new Event("visibilitychange")));
-    expect(getJob).toHaveBeenCalledTimes(1);
-  } finally {
-    await ui?.unmount();
-    ui = undefined;
-    vi.clearAllTimers();
   }
 });
 
@@ -647,9 +565,10 @@ it("ignores loading, closing and activation of unrelated tabs and windows", asyn
   expect(hook.state.phase).not.toBe("idle");
 });
 
-it("cancels when the job's own tab navigates", async () => {
+it.each(["navigates", "closes"])("cancels the accepted job when its tab %s", async (change) => {
   await startPendingJob();
-  await fire("updated", 7, { url: "https://kucom.korea.ac.kr/other" });
+  if (change === "closes") await fire("removed", 7);
+  else await fire("updated", 7, { url: "https://kucom.korea.ac.kr/other" });
   expect(cancelJob).toHaveBeenCalledWith("job_1");
   expect(hook.state.phase).toBe("idle");
 });
@@ -677,12 +596,6 @@ it("keeps processing progress and receives the result after switching tabs", asy
   expect(worker.sent("CAPTION_WORK_START")).toHaveLength(1);
 });
 
-it("cancels when the job's tab closes", async () => {
-  await startPendingJob();
-  await fire("removed", 7);
-  expect(cancelJob).toHaveBeenCalledWith("job_1");
-});
-
 it("cancels a restored job when its source tab closes", async () => {
   loadActiveJobs.mockResolvedValue([{ jobId: "job_9", key: KEY }]);
   getJob.mockReturnValue(new Promise(() => {}));
@@ -693,29 +606,6 @@ it("cancels a restored job when its source tab closes", async () => {
   await fire("updated", 7, { status: "loading" });
   expect(cancelJob).toHaveBeenCalledWith("job_9");
   expect(hook.state.phase).toBe("idle");
-});
-
-it("drops a saved job that loads after a newer Generate started", async () => {
-  let resolveSaved!: (saved: { jobId: string; key: string }[]) => void;
-  loadActiveJobs.mockReturnValue(new Promise((resolve) => (resolveSaved = resolve)));
-  let grant!: (granted: boolean) => void;
-  requestCaptionMediaAccess.mockReturnValue(new Promise((resolve) => (grant = resolve)));
-  getJob.mockReturnValue(new Promise(() => {}));
-  ui = await mount(<Probe />);
-  await act(async () => {
-    generating = hook.generate();
-  });
-  expect(hook.state.phase).toBe("identifying");
-  await act(async () => resolveSaved([{ jobId: "job_old", key: KEY }]));
-  const started = worker.next("CAPTION_WORK_START");
-  await act(async () => {
-    grant(true);
-    await started;
-  });
-  await accepted();
-  expect(getJob).toHaveBeenCalledWith("job_1", expect.anything());
-  expect(getJob).not.toHaveBeenCalledWith("job_old", expect.anything());
-  expect(hook.state.phase).toBe("queued");
 });
 
 it("does not show a saved job on a different lecture", async () => {

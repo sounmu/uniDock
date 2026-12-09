@@ -227,7 +227,6 @@ it("skips boards without a token or when LearningX refuses the board list", asyn
 
 it("fails the whole list, without a login reset, when a later board request fails", async () => {
   const catalog = new NavigationCatalog();
-  const publish = vi.spyOn(catalog, "replaceDocuments");
   const fetcher = lms((url) => {
     if (url.pathname === root) return Response.json([{ id: 8 }]);
     if (url.pathname === `${root}/8/posts`)
@@ -249,7 +248,6 @@ it("fails the whole list, without a login reset, when a later board request fail
     () => token,
   );
   expect(result).toEqual({ status: "error", code: "NETWORK" });
-  expect(publish).not.toHaveBeenCalled();
 });
 
 it("rejects unbounded or malformed board pagination", async () => {

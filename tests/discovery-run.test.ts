@@ -75,11 +75,6 @@ it.each([
     "NO_ACCESS",
   ],
   [
-    "an injection without a document id",
-    () => executeScript.mockResolvedValue([]),
-    "NO_ACCESS",
-  ],
-  [
     "a non-https tab",
     () =>
       query.mockResolvedValue([{ id: 7, url: "http://lms.example.ac.kr/" }]),

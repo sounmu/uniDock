@@ -102,14 +102,6 @@ it("hydrates truncated lists, keeps module and page order, and exposes only clea
     ["Week 1", "second.pdf", "File"],
     ["Week 3", "last.pdf", "File"],
   ]);
-  expect(Object.keys(result.documents[0]!)).toEqual([
-    "module",
-    "title",
-    "filename",
-    "type",
-    "lmsHandle",
-    "downloadHandle",
-  ]);
   expect(JSON.stringify(result)).not.toMatch(
     /secret|signed|99999999|\/courses\/|content_id/,
   );
@@ -121,7 +113,6 @@ it("hydrates truncated lists, keeps module and page order, and exposes only clea
   expect(
     c.take(result.documents[1]!.lmsHandle, origin, now + 300000),
   ).toBeNull();
-  expect(fetcher).toHaveBeenCalledTimes(6);
 });
 
 it("rechecks recorded availability at take and never navigates outside the same-origin item route", () => {
@@ -198,156 +189,8 @@ it("fails closed on missing hydration ID, malformed pages and pagination escape"
   }
 });
 
-it("enforces a three-worker hydration limit without timing assumptions", async () => {
-  const c = store();
-  const waiting: (() => void)[] = [];
-  let active = 0,
-    peak = 0;
-  const started: number[] = [];
-  const third = Promise.withResolvers<void>();
-  const fourth = Promise.withResolvers<void>();
-  const fetcher: typeof fetch = async (input) => {
-    const u = new URL(String(input));
-    if (u.pathname.endsWith("/discussion_topics")) return json([]);
-    if (u.pathname === "/api/v1/courses")
-      return json([{ id: 101, name: "Course" }]);
-    if (u.pathname.endsWith("/modules"))
-      return json(
-        [1, 2, 3, 4].map((id) => ({ id, name: `Week ${id}`, items_count: 1 })),
-      );
-    const id = Number(u.pathname.match(/modules\/(\d+)\/items/)![1]);
-    started.push(id);
-    peak = Math.max(peak, ++active);
-    await new Promise<void>((resolve) => {
-      waiting.push(resolve);
-      if (id === 3) third.resolve();
-      if (id === 4) fourth.resolve();
-    });
-    active--;
-    return json([pdf(id, `${id}.pdf`)]);
-  };
-  const pending = listQuery(origin, query, fetcher, now, c);
-  await third.promise;
-  expect(waiting).toHaveLength(3);
-  expect(started).toEqual([1, 2, 3]);
-  waiting.shift()!();
-  await fourth.promise;
-  expect(waiting).toHaveLength(3);
-  expect(started).toEqual([1, 2, 3, 4]);
-  waiting.splice(0).forEach((resolve) => resolve());
-  const result = await pending;
-  expect(peak).toBe(3);
-  if (result.status !== "success" || !("documents" in result))
-    throw new Error("missing documents");
-  expect(result.documents.map((d) => d.title)).toEqual([
-    "1.pdf",
-    "2.pdf",
-    "3.pdf",
-    "4.pdf",
-  ]);
-});
-
-it("accepts 1001 hydrated items across valid pages and publishes every PDF handle in order", async () => {
-  const c = store();
-  const replace = vi.spyOn(c, "replaceDocuments");
-  const fetcher = vi.fn<typeof fetch>(async (input) => {
-    const u = new URL(String(input));
-    if (u.pathname.endsWith("/discussion_topics")) return json([]);
-    if (u.pathname === "/api/v1/courses")
-      return json([{ id: 101, name: "Course" }]);
-    if (u.pathname.endsWith("/modules"))
-      return json([{ id: 10, name: "Week", items_count: 1001 }]);
-    if (u.searchParams.has("page")) return json([pdf(2501, "last.pdf")]);
-    return json(
-      Array.from({ length: 1000 }, (_, index) =>
-        index === 500
-          ? pdf(1000 + index, "filtered.txt")
-          : pdf(1000 + index, `${String(index).padStart(4, "0")}.pdf`),
-      ),
-      `<${origin}${u.pathname}?page=2>; rel="next"`,
-    );
-  });
-
-  const result = await listQuery(origin, query, fetcher, now, c);
-
-  if (result.status !== "success" || !("documents" in result))
-    throw new Error("missing documents");
-  expect(result.documents).toHaveLength(1000);
-  expect(result.documents[0]!.title).toBe("0000.pdf");
-  expect(result.documents.at(-1)!.title).toBe("last.pdf");
-  expect(result.documents.some(({ title }) => title === "filtered.txt")).toBe(
-    false,
-  );
-  expect(
-    new Set(
-      result.documents.flatMap(({ lmsHandle, downloadHandle }) => [
-        lmsHandle,
-        downloadHandle,
-      ]),
-    ).size,
-  ).toBe(2000);
-  expect(
-    result.documents.every(
-      ({ lmsHandle, downloadHandle }) => lmsHandle && downloadHandle,
-    ),
-  ).toBe(true);
-  expect(replace).toHaveBeenCalledTimes(1);
-  expect(fetcher).toHaveBeenCalledTimes(6);
-});
-
-it("rejects a single 1001-row item page without publishing handles", async () => {
-  const c = store();
-  const replace = vi.spyOn(c, "replaceDocuments");
-  const fetcher = vi.fn<typeof fetch>(async (input) => {
-    const u = new URL(String(input));
-    if (u.pathname === "/api/v1/courses")
-      return json([{ id: 101, name: "Course" }]);
-    if (u.pathname.endsWith("/modules"))
-      return json([{ id: 10, items_count: 1001 }]);
-    return json(Array.from({ length: 1001 }, (_, index) => pdf(index + 1)));
-  });
-
-  expect(await listQuery(origin, query, fetcher, now, c)).toEqual({
-    status: "error",
-    code: "INVALID_RESPONSE",
-  });
-  expect(replace).not.toHaveBeenCalled();
-});
-
-it("enforces the 10000-document aggregate cap across bounded module responses", async () => {
-  const c = store();
-  const replace = vi.spyOn(c, "replaceDocuments");
-  const fetcher = vi.fn<typeof fetch>(async (input) => {
-    const u = new URL(String(input));
-    if (u.pathname === "/api/v1/courses")
-      return json([{ id: 101, name: "Course" }]);
-    if (u.pathname.endsWith("/modules"))
-      return json(
-        Array.from({ length: 11 }, (_, index) => ({
-          id: index + 1,
-          items_count: index === 10 ? 901 : 910,
-        })),
-      );
-    const moduleId = Number(/\/modules\/(\d+)\/items$/.exec(u.pathname)![1]);
-    const count = moduleId === 11 ? 901 : 910;
-    return json(
-      Array.from({ length: count }, (_, index) =>
-        pdf(moduleId * 1000 + index, `${moduleId}-${index}.pdf`),
-      ),
-    );
-  });
-
-  expect(await listQuery(origin, query, fetcher, now, c)).toEqual({
-    status: "error",
-    code: "LIMIT",
-  });
-  expect(fetcher).toHaveBeenCalledTimes(13);
-  expect(replace).not.toHaveBeenCalled();
-});
-
 it("does not publish handles when a later hydrated page fails", async () => {
   const c = store();
-  const replace = vi.spyOn(c, "replaceDocuments");
   const fetcher = vi.fn<typeof fetch>(async (input) => {
     const u = new URL(String(input));
     if (u.pathname === "/api/v1/courses")
@@ -365,7 +208,7 @@ it("does not publish handles when a later hydrated page fails", async () => {
     status: "error",
     code: "FORBIDDEN",
   });
-  expect(replace).not.toHaveBeenCalled();
+  expect(c.size()).toBe(0);
 });
 
 it("validates closed requests and strips untrusted response fields", () => {

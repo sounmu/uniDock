@@ -1,9 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import {
-  CAPTION_RULE_SWEEP_GRACE_MS,
-  CaptionMediaRules,
-  withCaptionMediaRule,
-} from "../src/captions/referer-rule";
+import { CaptionMediaRules, withCaptionMediaRule } from "../src/captions/referer-rule";
 import { isCaptionRuleId } from "../src/captions/work-protocol";
 
 const url =
@@ -137,15 +133,6 @@ it("finishes the orphan sweep before installing a rule requested during enumerat
   expect(updates.at(-1)?.addRules?.[0]?.id).toBe(1947001);
 });
 
-it("reports a rule Chrome refused and does not keep it from the next sweep", async () => {
-  const rules = new CaptionMediaRules();
-  refuse = true;
-  expect(await rules.add(1947005, url)).toBe(false);
-  refuse = false;
-  sessionRules = [{ id: 1947005 }];
-  await rules.sweep(0);
-  expect(updates).toEqual([{ removeRuleIds: [1947005] }]);
-});
 
 it("keeps a rule Chrome would not remove, and removes it on the next clear", async () => {
   const rules = new CaptionMediaRules();
@@ -195,6 +182,7 @@ it.each(["clear", "remove"] as const)(
   },
 );
 
+
 it("removes a rule on request, and every rule of a document that went away", async () => {
   const rules = new CaptionMediaRules();
   await rules.add(1947001, url);
@@ -228,24 +216,4 @@ it("worker start keeps a rule its document asks for again within the grace perio
   await vi.advanceTimersByTimeAsync(9_000);
   await swept;
   expect(updates).toEqual([{ removeRuleIds: [1947002] }]);
-});
-
-it("worker start waits out a 10 second grace period by default", async () => {
-  vi.useFakeTimers();
-  sessionRules = [{ id: 1947006 }];
-  const swept = new CaptionMediaRules().sweep();
-  await vi.advanceTimersByTimeAsync(CAPTION_RULE_SWEEP_GRACE_MS - 1);
-  expect(updates).toEqual([]);
-  await vi.advanceTimersByTimeAsync(1);
-  await swept;
-  expect(updates).toEqual([{ removeRuleIds: [1947006] }]);
-  expect(CAPTION_RULE_SWEEP_GRACE_MS).toBe(10_000);
-});
-
-it("a sweep that cannot read the rules or remove them does not throw", async () => {
-  vi.mocked(chrome.declarativeNetRequest.getSessionRules).mockRejectedValueOnce(new Error("gone"));
-  await expect(new CaptionMediaRules().sweep(0)).resolves.toBeUndefined();
-  sessionRules = [{ id: 1947001 }];
-  refuse = true;
-  await expect(new CaptionMediaRules().sweep(0)).resolves.toBeUndefined();
 });

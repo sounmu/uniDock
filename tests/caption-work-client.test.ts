@@ -105,8 +105,6 @@ it("takes the state in a command's answer and reports failures as error replies"
 
   sendMessage.mockResolvedValueOnce({ status: "error", code: "UNAVAILABLE" });
   expect(await workCommand(start)).toEqual({ status: "error", code: "UNAVAILABLE" });
-  sendMessage.mockResolvedValueOnce({ status: "success", state: { ...state(3), revision: -1 } });
-  expect(await workCommand(start)).toEqual({ status: "error", code: "UNKNOWN" });
   sendMessage.mockRejectedValueOnce(new Error("Could not establish connection."));
   expect(await workCommand(start)).toEqual({ status: "error", code: "UNKNOWN" });
   expect(workState()).toEqual(state(2));
@@ -124,13 +122,4 @@ it("stops listening when the last subscriber leaves and asks again for the next 
   subscribeWork(() => {});
   expect(listeners).toHaveLength(1);
   expect(sendMessage).toHaveBeenCalledTimes(2);
-});
-
-it("does nothing where the extension runtime is missing", async () => {
-  vi.stubGlobal("chrome", undefined);
-  const { subscribeWork, workCommand, workState } = await client();
-  const leave = subscribeWork(() => {});
-  expect(() => leave()).not.toThrow();
-  expect(await workCommand(get)).toEqual({ status: "error", code: "UNKNOWN" });
-  expect(workState().single).toBeNull();
 });

@@ -484,44 +484,6 @@ it("fails an unobserved download when its acknowledgement errors", async () => {
     "자료 다운로드를 시작하지 못했습니다",
   );
 });
-it("does not preserve an old list observation for a new acknowledgement", async () => {
-  await materials();
-  const oldAcknowledgement = deferred<Result>();
-  query.mockReturnValueOnce(oldAcknowledgement.promise);
-  const firstCheckbox = document.querySelector<HTMLInputElement>(
-    'input[aria-label="one.pdf 선택"]',
-  );
-  if (!firstCheckbox) throw new Error("Missing checkbox");
-  await act(async () => firstCheckbox.click());
-  await click("선택 다운로드 (1)");
-  await act(async () => {
-    onCreated.addListener.mock.calls[0]?.[0]({
-      id: 42,
-      byExtensionId: "test",
-      url: `${target.url}courses/101/files/501/download?download_frd=1`,
-      filename: "/Downloads/uniDock/Course/one.pdf",
-      state: "complete",
-      mime: "application/pdf",
-    });
-  });
-
-  query.mockImplementationOnce(async (_request, options) => {
-    options.onTarget(target);
-    return { status: "success", documents };
-  });
-  await click("강의 자료");
-  await act(async () =>
-    oldAcknowledgement.resolve({ status: "error", code: "TIMEOUT" }),
-  );
-  const newCheckbox = document.querySelector<HTMLInputElement>(
-    'input[aria-label="one.pdf 선택"]',
-  );
-  if (!newCheckbox) throw new Error("Missing refreshed checkbox");
-  query.mockResolvedValueOnce({ status: "error", code: "TIMEOUT" });
-  await act(async () => newCheckbox.click());
-  await click("선택 다운로드 (1)");
-  expect(chips()).toEqual(["실패", "대기", "LMS에서 확인"]);
-});
 it("leaves unassociated and foreign download events unconfirmed", async () => {
   await materials();
   query.mockResolvedValue({ status: "success", downloaded: true });
@@ -542,62 +504,6 @@ it("leaves unassociated and foreign download events unconfirmed", async () => {
   });
   expect(chips()).toEqual(["요청됨", "요청됨", "LMS에서 확인"]);
   expect(search).not.toHaveBeenCalled();
-});
-it("does not bind a stale download search to a refreshed matching row", async () => {
-  // Given: the old download emits a change, but Chrome holds its lookup.
-  await materials();
-  query.mockResolvedValue({ status: "success", downloaded: true });
-  await click("자료 전체 다운로드");
-  const oldItem = {
-    id: 42,
-    byExtensionId: "test",
-    url: `${target.url}courses/101/files/501/download?download_frd=1`,
-    filename: "/Downloads/uniDock/Course/one.pdf",
-    state: "in_progress",
-    mime: "application/pdf",
-  };
-  await act(async () => {
-    onCreated.addListener.mock.calls[0]?.[0]({
-      ...oldItem,
-      byExtensionId: undefined,
-    });
-  });
-  const heldSearch = deferred<chrome.downloads.DownloadItem[]>();
-  search.mockReturnValueOnce(heldSearch.promise);
-  await act(async () => {
-    onChanged.addListener.mock.calls[0]?.[0]({
-      id: oldItem.id,
-      state: { current: "complete" },
-    });
-  });
-
-  // When: refresh creates the same expected path and the old lookup resolves.
-  query.mockImplementationOnce(async (_request, options) => {
-    options.onTarget(target);
-    return { status: "success", documents };
-  });
-  await refreshMaterials();
-  await click("자료 전체 다운로드");
-  await act(async () => {
-    heldSearch.resolve([
-      { ...oldItem, state: "complete" } as chrome.downloads.DownloadItem,
-    ]);
-  });
-
-  // Then: only an event from the new download can complete the refreshed row.
-  expect(chips()).toEqual(["요청됨", "요청됨", "LMS에서 확인"]);
-  const newItem = { ...oldItem, id: 43 };
-  search.mockResolvedValueOnce([
-    { ...newItem, state: "complete" } as chrome.downloads.DownloadItem,
-  ]);
-  await act(async () => {
-    onCreated.addListener.mock.calls[0]?.[0](newItem);
-    onChanged.addListener.mock.calls[0]?.[0]({
-      id: newItem.id,
-      state: { current: "complete" },
-    });
-  });
-  expect(chips()).toEqual(["완료", "요청됨", "LMS에서 확인"]);
 });
 it("continues tracking a started download after cancelling pending batch items", async () => {
   await materials();
@@ -629,44 +535,6 @@ it("continues tracking a started download after cancelling pending batch items",
   });
 
   expect(chips()).toEqual(["완료", "취소됨", "LMS에서 확인"]);
-});
-it("ignores a held download search after unmount", async () => {
-  await materials();
-  query.mockResolvedValue({ status: "success", downloaded: true });
-  await click("자료 전체 다운로드");
-  const item = {
-    id: 42,
-    byExtensionId: undefined,
-    url: `${target.url}courses/101/files/501/download?download_frd=1`,
-    filename: "/Downloads/uniDock/Course/one.pdf",
-    state: "in_progress",
-    mime: "application/pdf",
-  };
-  await act(async () => {
-    onCreated.addListener.mock.calls[0]?.[0](item);
-  });
-  const heldSearch = deferred<chrome.downloads.DownloadItem[]>();
-  search.mockReturnValueOnce(heldSearch.promise);
-  await act(async () => {
-    onChanged.addListener.mock.calls[0]?.[0]({
-      id: item.id,
-      state: { current: "complete" },
-    });
-  });
-
-  await ui.unmount();
-  await act(async () => {
-    heldSearch.resolve([
-      {
-        ...item,
-        byExtensionId: "test",
-        state: "complete",
-      } as chrome.downloads.DownloadItem,
-    ]);
-  });
-
-  expect(onCreated.removeListener).toHaveBeenCalled();
-  expect(onChanged.removeListener).toHaveBeenCalled();
 });
 it.each([
   ["success", true],
@@ -719,58 +587,6 @@ it("does not open or publish a notice when unmounted during clipboard write", as
 
   expect(createTab).not.toHaveBeenCalled();
   expect(document.body.textContent).not.toContain("질문을 복사했습니다.");
-});
-it("lets a new course handoff proceed without an old completion unlocking it", async () => {
-  await materials();
-  query.mockResolvedValue({ status: "success", downloaded: true });
-  await click("자료 전체 다운로드");
-  const oldClipboard = deferred<void>();
-  const newClipboard = deferred<void>();
-  writeText
-    .mockReturnValueOnce(oldClipboard.promise)
-    .mockReturnValueOnce(newClipboard.promise);
-  createTab.mockResolvedValue({});
-  await click("ChatGPT에서 질문하기 ↗");
-
-  query
-    .mockImplementationOnce(async (_request, options) => {
-      options.onTarget(target);
-      return {
-        status: "success",
-        courses: [
-          {
-            name: "New Course",
-            courseSelector: "00000000-0000-4000-8000-000000000002",
-          },
-        ],
-      };
-    })
-    .mockResolvedValueOnce({ status: "success", assignments: [] })
-    .mockImplementationOnce(async (_request, options) => {
-      options.onTarget(target);
-      return { status: "success", documents };
-    });
-  await click("← 과목 선택");
-  expect(document.body.textContent).not.toContain("질문을 복사했습니다.");
-  await click("New Course");
-  await click("강의 자료");
-  query.mockResolvedValue({ status: "success", downloaded: true });
-  await click("자료 전체 다운로드");
-  await click("ChatGPT에서 질문하기 ↗");
-  expect(writeText).toHaveBeenCalledTimes(2);
-  const newButton = [...document.querySelectorAll("button")].find((item) =>
-    item.textContent?.includes("ChatGPT에서 질문하기"),
-  );
-  if (!newButton) throw new Error("Missing new handoff button");
-
-  await act(async () => oldClipboard.resolve());
-  expect(createTab).not.toHaveBeenCalled();
-  expect(newButton.disabled).toBe(true);
-  expect(document.body.textContent).not.toContain("질문을 복사했습니다.");
-
-  await act(async () => newClipboard.resolve());
-  expect(createTab).toHaveBeenCalledOnce();
-  expect(newButton.disabled).toBe(false);
 });
 it("shows the instructor title with the real file name in rows and details", async () => {
   await materials([

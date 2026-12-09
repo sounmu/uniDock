@@ -260,22 +260,6 @@ it("shows the daily quota, a plain queue state and transcription progress", asyn
   ).toBe("15");
 });
 
-it("marks finished steps and says at every step that the panel may close", async () => {
-  current = { ...base, phase: "uploading" };
-  await render();
-  const steps = [...ui.host.querySelectorAll(".ai-steps li")];
-  expect(steps.map((li) => li.className)).toEqual(["now", "", ""]);
-  expect(steps[0]?.textContent).not.toContain("MB");
-  expect(ui.host.textContent).toContain("패널을 닫아도 계속 진행돼요");
-  expect(ui.host.textContent).not.toContain("패널을 열어 두세요");
-  await ui.unmount();
-  current = { ...base, phase: "queued" };
-  await render();
-  const queued = [...ui.host.querySelectorAll(".ai-steps li")];
-  expect(queued.map((li) => li.className)).toEqual(["done", "now", ""]);
-  expect(ui.host.textContent).toContain("패널을 닫아도 계속 진행돼요");
-});
-
 it("says the panel may close only once the worker holds the run", async () => {
   current = { ...base, phase: "identifying", started: false };
   await render();

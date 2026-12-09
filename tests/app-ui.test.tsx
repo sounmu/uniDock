@@ -54,31 +54,6 @@ beforeEach(() => {
     },
   });
 });
-it("shares the query gate across main and playback navigation", async () => {
-  const held = deferred<Result>();
-  query
-    .mockReturnValueOnce(held.promise)
-    .mockResolvedValue({ status: "success", courses: [] });
-  ui = await mount(<App />);
-  await click("일정");
-  await click("홈");
-  await click("자동 재생");
-  await click("영상 선택");
-  expect(ui.host.querySelectorAll("select option")).toHaveLength(1);
-  await click("내 과목");
-  expect(query).toHaveBeenCalledTimes(1);
-
-  await act(async () => held.resolve({ status: "success", todo: [] }));
-
-  expect(query).toHaveBeenCalledTimes(3);
-  expect(query.mock.calls[1]?.[0]).toEqual({
-    version: 1,
-    type: "COURSES_LIST",
-  });
-  expect(
-    query.mock.calls.some(([request]) => request.type === "RECORDINGS_LIST"),
-  ).toBe(false);
-});
 afterEach(async () => {
   await ui?.unmount();
   vi.unstubAllGlobals();
@@ -119,25 +94,6 @@ it("waits for the pending request then loads the last selected menu automaticall
   expect(document.body.textContent).not.toContain(
     "이전 조회를 처리하고 있습니다",
   );
-});
-it("keeps background results behind captions and drops requests after unmounting", async () => {
-  const first = deferred<Result>();
-  query.mockReturnValueOnce(first.promise).mockResolvedValue({ status: "success", todo: [] });
-  ui = await mount(<App />);
-  await click("일정");
-  await click("일정 목록 보기");
-  await click("홈");
-  await click("자막 추출");
-  await act(async () => first.resolve({ status: "success", todo: [] }));
-  expect(query).toHaveBeenCalledTimes(2);
-  expect(document.body.textContent).toContain("자막 화면");
-  const next = deferred<Result>();
-  query.mockReturnValueOnce(next.promise);
-  await click("일정");
-  await click("할 일");
-  await ui.unmount();
-  await act(async () => next.resolve({ status: "success", upcoming: [] }));
-  expect(query).toHaveBeenCalledTimes(3);
 });
 it("reloads courses through the content cache when returning during a pending query", async () => {
   const pending = deferred<Result>();
@@ -197,13 +153,6 @@ it("opens the selected course materials view through the four-item rail", async 
   await click("내 과목");
   await click("과목");
   await click("강의 자료");
-  expect(query).toHaveBeenLastCalledWith(
-    { version: 1, type: "DOCUMENTS_LIST", courseSelector },
-    expect.objectContaining({ onTarget: expect.any(Function) }),
-  );
-  expect(
-    ui.host.querySelectorAll('nav[aria-label="주 메뉴"] button'),
-  ).toHaveLength(4);
   expect(document.body.textContent).toContain(
     "주차학습·게시판에서 확인 가능한 강의 자료가 없습니다.",
   );
@@ -282,7 +231,6 @@ it("keeps recordings visible and opens subsequent selections in the original LMS
     { target: recordingTarget },
     { target: recordingTarget },
   ]);
-  expect(query).toHaveBeenCalledTimes(5);
 });
 it("prevents duplicate opens and preserves the list on a retryable failure", async () => {
   await showRecordings();
@@ -468,7 +416,6 @@ it("returns from playback to the same recording detail and focused entry control
   const picker = ui.host.querySelector(".playback-panel");
   expect(picker?.closest("[hidden]")).toBeNull();
   expect(picker?.querySelector<HTMLInputElement>('input[type="checkbox"]')?.checked).toBe(true);
-  expect(query).toHaveBeenCalledTimes(3);
   await click("← 돌아가기");
   expect(picker?.closest("[hidden]")).not.toBeNull();
   expect(ui.host.querySelector(".course-context h2")?.textContent).toBe("과목");

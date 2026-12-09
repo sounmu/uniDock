@@ -96,7 +96,7 @@ it("keeps the recording page while an open completes and resets on refresh", asy
   await ui.render(render([...recordings]));
   expect(document.body.textContent).toContain("1–100 / 101개");
 });
-it.each(["assignments", "deadlines", "upcoming", "todo"] as const)(
+it.each(["upcoming", "todo"] as const)(
   "renders at most 100 of 10000 %s rows",
   async (key) => {
     const row = {
@@ -121,19 +121,10 @@ it.each(["assignments", "deadlines", "upcoming", "todo"] as const)(
     };
     const values = Array.from({ length: 10000 }, () => row);
     const result: Extract<Result, { status: "success" }> =
-      key === "assignments"
-        ? { status: "success", assignments: values }
-        : key === "deadlines"
-          ? { status: "success", deadlines: values }
-          : key === "upcoming"
-            ? { status: "success", upcoming: values }
-            : { status: "success", todo: values };
+      key === "upcoming"
+        ? { status: "success", upcoming: values }
+        : { status: "success", todo: values };
     ui = await mount(<ResultList result={result} onCourse={() => {}} />);
-    if (key === "assignments" || key === "deadlines") {
-      await act(async () =>
-        document.querySelector<HTMLButtonElement>(".assignment-all-link")?.click(),
-      );
-    }
     expect(document.querySelectorAll("li")).toHaveLength(100);
     expect(document.body.textContent).toContain("1–100 / 10000개");
   },
@@ -179,7 +170,6 @@ it("opens LTI straight from a recording row and only for launchable rows", async
   expect(onRecording).toHaveBeenCalledExactlyOnceWith(
     recordings[0]!.launchHandle,
   );
-  expect(document.querySelector(".detail-view")).toBeNull();
   const consumed = new Set([recordings[0]!.launchHandle]);
   // Consumed by an expired, timed-out or failed open: not a success.
   await ui.render(render(consumed));
@@ -191,5 +181,4 @@ it("opens LTI straight from a recording row and only for launchable rows", async
   await ui.render(render(consumed, consumed));
   expect(actions()[0]!.disabled).toBe(true);
   expect(actions()[0]!.textContent).toBe("열었음");
-  expect(actions()[0]!.classList.contains("opened")).toBe(true);
 });

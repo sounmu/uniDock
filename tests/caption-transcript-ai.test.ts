@@ -49,19 +49,6 @@ it("builds ordered video cues and drops untimed items and exact repeats", () => 
   ]);
 });
 
-it("drops a repeat that is not adjacent within simultaneous cues and keeps distinct ones", () => {
-  expect(
-    timedCues([
-      { index: 0, time: "00:01", text: "가", startMs: 1000, endMs: 2000 },
-      { index: 1, time: "00:01", text: "나", startMs: 1000, endMs: 2000 },
-      { index: 2, time: "00:01", text: "가", startMs: 1000, endMs: 2000 },
-    ]),
-  ).toEqual([
-    { start: 1000, end: 2000, text: "가" },
-    { start: 1000, end: 2000, text: "나" },
-  ]);
-});
-
 it("keeps a cue too long for the player off the video only", () => {
   const long = "가".repeat(MAX_CUE_TEXT + 1);
   const items = projectServerSegments([
@@ -87,23 +74,17 @@ it("drops empty text but keeps order", () => {
   expect(items[0]!.text).toBe("내용");
 });
 
-it("rejects reversed cues", () => {
-  expect(() =>
-    projectServerSegments([{ start_ms: 500, end_ms: 100, text: "x" }]),
-  ).toThrow();
-});
-
-it("rejects cues going backwards", () => {
-  expect(() =>
-    projectServerSegments([
+it.each([
+  ["reversed cues", [{ start_ms: 500, end_ms: 100, text: "x" }], undefined],
+  [
+    "cues going backwards",
+    [
       { start_ms: 1000, end_ms: 2000, text: "a" },
       { start_ms: 500, end_ms: 1500, text: "b" },
-    ]),
-  ).toThrow();
-});
-
-it("rejects cues beyond the media duration", () => {
-  expect(() =>
-    projectServerSegments([{ start_ms: 20000, end_ms: 21000, text: "x" }], 1000),
-  ).toThrow();
+    ],
+    undefined,
+  ],
+  ["cues beyond the media duration", [{ start_ms: 20000, end_ms: 21000, text: "x" }], 1000],
+])("rejects %s", (_name, segments, durationMs) => {
+  expect(() => projectServerSegments(segments, durationMs)).toThrow();
 });

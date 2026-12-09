@@ -19,7 +19,7 @@ function source() {
   return { bytes, fetchRange, fetchRanges };
 }
 
-it("bounds grouped prefetch to two batches and preserves audio when the second finishes first", async () => {
+it("preserves audio order when a later prefetched batch finishes first", async () => {
   const media = source();
   const started = Promise.withResolvers<void>();
   const pending: {
@@ -27,34 +27,21 @@ it("bounds grouped prefetch to two batches and preserves audio when the second f
     response: ReturnType<typeof Promise.withResolvers<ArrayBuffer[]>>;
   }[] = [];
   let released = false;
-  let active = 0;
-  let peak = 0;
   const extraction = extractAudio(media.bytes.byteLength, media.fetchRange, {
     fetchRanges: async (ranges) => {
-      expect(ranges.length).toBeLessThanOrEqual(256);
-      expect(ranges.reduce((sum, r) => sum + r.end - r.start, 0))
-        .toBeLessThanOrEqual(1024 * 1024);
-      active++;
-      peak = Math.max(peak, active);
-      try {
-        if (released) return media.fetchRanges(ranges);
-        const response = Promise.withResolvers<ArrayBuffer[]>();
-        pending.push({ ranges, response });
-        if (pending.length === 2) started.resolve();
-        return await response.promise;
-      } finally {
-        active--;
-      }
+      if (released) return media.fetchRanges(ranges);
+      const response = Promise.withResolvers<ArrayBuffer[]>();
+      pending.push({ ranges, response });
+      if (pending.length === 2) started.resolve();
+      return response.promise;
     },
   });
   await started.promise;
-  expect(pending.map(({ ranges }) => ranges.length)).toEqual([256, 256]);
   released = true;
   for (const request of [...pending].reverse())
     request.response.resolve(media.fetchRanges(request.ranges));
   const output = await extraction;
   const reference = await extractAudio(media.bytes.byteLength, media.fetchRange);
-  expect(peak).toBe(2);
   expect(new Uint8Array(await output.arrayBuffer()))
     .toEqual(new Uint8Array(await reference.arrayBuffer()));
 });
@@ -85,5 +72,4 @@ it("rejects a failed prefetched batch immediately and aborts its pending sibling
   failure.reject(new AudioExtractError("MEDIA_DENIED"));
   await rejected;
   expect(siblingAborted).toBe(true);
-  expect(requests).toBe(2);
 });

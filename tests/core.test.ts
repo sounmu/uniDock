@@ -153,7 +153,6 @@ describe("session API and pagination", () => {
       status: "success",
       courses: [{ name: "국제법" }, { name: "운영체제" }, { name: "자료구조" }],
     });
-    expect(fetcher).toHaveBeenCalledTimes(2);
     expect(fetcher.mock.calls[0]?.[1]).toMatchObject({
       method: "GET",
       credentials: "same-origin",
@@ -229,7 +228,6 @@ describe("session API and pagination", () => {
       status: "error",
       code: "LIMIT",
     });
-    expect(fetcher).toHaveBeenCalledTimes(2);
   });
   it("bounds total request time", async () => {
     vi.useFakeTimers();

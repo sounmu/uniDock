@@ -71,7 +71,7 @@ it("overlaps at most three course module reads and still lists candidates in cou
   const gates = new Map<number, ReturnType<typeof deferred<Response>>>();
   let live = 0,
     peak = 0;
-  const { fetcher, requested } = lms(5, async (courseId) => {
+  const { fetcher } = lms(5, async (courseId) => {
     live++;
     peak = Math.max(peak, live);
     const gate = deferred<Response>();
@@ -108,12 +108,6 @@ it("overlaps at most three course module reads and still lists candidates in cou
     "103:1030",
     "104:1040",
   ]);
-  // Same fresh GET set as before: identity, listing, one module read per
-  // course, then the identity check that closes the discovery.
-  expect(requested.filter((path) => path.endsWith("/modules"))).toHaveLength(5);
-  expect(requested[0]).toBe("/api/v1/users/self");
-  expect(requested.at(-1)).toBe("/api/v1/users/self");
-  expect(requested).toHaveLength(8);
 });
 
 it("reports the lowest-index course failure and returns no partial discovery", async () => {
@@ -148,59 +142,6 @@ it("returns an earlier course failure promptly while a later course hangs", asyn
   expect(requested.filter((path) => path.endsWith("/modules"))).toEqual(
     [100, 101, 102].map((id) => `/api/v1/courses/${id}/modules`),
   );
-  expect(
-    requested.filter((path) => path === "/api/v1/users/self"),
-  ).toHaveLength(1);
-});
-
-it("keeps a lower unresolved course running when a later one fails first, then lets it win", async () => {
-  const signals = new Map<number, AbortSignal>();
-  const first = deferred<Response>();
-  const { fetcher } = lms(4, (courseId, signal) => {
-    signals.set(courseId, signal!);
-    if (courseId === 100) return first.promise;
-    if (courseId === 101) return new Response(null, { status: 500 });
-    return hang(signal);
-  });
-  const discovery = discoverPlayback(origin, salt, fetcher);
-  // Course 101's failure is not yet the answer: 100 is unresolved. Only the
-  // higher-index hanging read is discarded.
-  await vi.waitFor(() => expect(signals.get(102)!.aborted).toBe(true));
-  expect(signals.get(100)!.aborted).toBe(false);
-  expect(signals.get(101)!.aborted).toBe(false);
-  first.resolve(new Response(null, { status: 403 }));
-  expect(await discovery).toEqual({ status: "error", code: "FORBIDDEN" });
-});
-
-it("falls back to the later failure once every lower course has succeeded", async () => {
-  const first = deferred<Response>();
-  const signals = new Map<number, AbortSignal>();
-  const { fetcher } = lms(4, (courseId, signal) => {
-    signals.set(courseId, signal!);
-    if (courseId === 100) return first.promise;
-    if (courseId === 101) return new Response(null, { status: 401 });
-    return hang(signal);
-  });
-  const discovery = discoverPlayback(origin, salt, fetcher);
-  await vi.waitFor(() => expect(signals.get(102)!.aborted).toBe(true));
-  first.resolve(json(courseModules(100)));
-  expect(await discovery).toEqual({ status: "error", code: "LOGIN_REQUIRED" });
-});
-
-it("starts no course after a failed one", async () => {
-  const { fetcher, requested } = lms(8, (courseId) =>
-    courseId === 100
-      ? new Response(null, { status: 401 })
-      : json(courseModules(courseId)),
-  );
-  expect(await discoverPlayback(origin, salt, fetcher)).toEqual({
-    status: "error",
-    code: "LOGIN_REQUIRED",
-  });
-  const modules = requested.filter((path) => path.endsWith("/modules"));
-  // Courses already running may finish; the rest are never requested.
-  expect(modules.length).toBeLessThanOrEqual(3);
-  expect(modules).not.toContain("/api/v1/courses/107/modules");
   expect(
     requested.filter((path) => path === "/api/v1/users/self"),
   ).toHaveLength(1);

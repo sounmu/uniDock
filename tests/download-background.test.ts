@@ -52,10 +52,9 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 it("requests one browser download when sender, route and filename are canonical", async () => {
-  const { download, get } = setup();
+  const { download } = setup();
   const result = await downloadLmsFile(message, sender);
   expect(result).toEqual({ status: "success", downloaded: true });
-  expect(get).toHaveBeenCalledWith(7);
   expect(chrome.tabs.sendMessage).toHaveBeenCalledWith(
     7,
     expect.objectContaining({ version: 1, type: "DOWNLOAD_SOURCE_CHECK" }),

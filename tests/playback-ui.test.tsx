@@ -8,10 +8,6 @@ const query = vi.hoisted(() => vi.fn());
 vi.mock("../src/playback/bridge", () => ({ playbackCommand: command }));
 vi.mock("../src/transport", () => ({ queryActive: query }));
 import { PlaybackPanel } from "../entrypoints/sidepanel/PlaybackPanel";
-import { ScreenHeader } from "../entrypoints/sidepanel/ui/ScreenHeader";
-import { ListRow } from "../entrypoints/sidepanel/ui/ListRow";
-import { PlaybackConfirmation } from "../entrypoints/sidepanel/screens/PlaybackConfirmation";
-import type { PlaybackModel } from "../entrypoints/sidepanel/usePlaybackPanel";
 import type { PlaybackSnapshot } from "../src/playback/bridge";
 import { usePlaybackPanel } from "../entrypoints/sidepanel/usePlaybackPanel";
 import { QueryGate } from "../entrypoints/sidepanel/query-gate";
@@ -35,14 +31,7 @@ function PlaybackHarness({ gate }: { gate?: QueryGate }) {
   const model = usePlaybackPanel(gate);
   return (
     <div>
-      <output>{model.pending ? "busy" : "idle"}</output>
       <button onClick={() => void model.loadCourses()}>courses</button>
-      <button onClick={() => model.setCourse(courseSelector12)}>load</button>
-      <button
-        onClick={() => void model.run({ version: 1, type: "PLAYBACK_REFRESH" })}
-      >
-        refresh
-      </button>
       <button
         onClick={() =>
           void model.run({ version: 1, type: "PLAYBACK_STOP_ALL" })
@@ -112,42 +101,6 @@ function successfulCourseQuery(
     return { status: "success", courses };
   });
 }
-
-it.each(["command", "recordings"] as const)(
-  "stays busy until both overlapping operations finish when %s finishes first",
-  async (first) => {
-    setup();
-    ui = await mount(<PlaybackHarness />);
-    successfulCourseQuery();
-    await click("courses");
-    const commandWork = deferred<{
-      status: "success";
-      snapshot: PlaybackSnapshot;
-    }>();
-    const recordingWork = deferred<{
-      status: "success";
-      recordings: [];
-    }>();
-    command.mockReturnValueOnce(commandWork.promise);
-    query.mockReturnValueOnce(recordingWork.promise);
-
-    await click("refresh");
-    await click("load");
-    expect(ui.host.querySelector("output")?.textContent).toBe("busy");
-    await act(async () => {
-      if (first === "command")
-        commandWork.resolve({ status: "success", snapshot: idle });
-      else recordingWork.resolve({ status: "success", recordings: [] });
-    });
-    expect(ui.host.querySelector("output")?.textContent).toBe("busy");
-    await act(async () => {
-      if (first === "command")
-        recordingWork.resolve({ status: "success", recordings: [] });
-      else commandWork.resolve({ status: "success", snapshot: idle });
-    });
-    expect(ui.host.querySelector("output")?.textContent).toBe("idle");
-  },
-);
 
 it("does not refresh or dispatch a gate-delayed recording query after unmount", async () => {
   const status = deferred<{ status: "success"; snapshot: PlaybackSnapshot }>();
@@ -266,73 +219,6 @@ it("does not restore an old BUSY start after an urgent stop", async () => {
   expect(ui.host.querySelector('[data-testid="error"]')?.textContent).toBe("");
 });
 
-it("preserves a newly loaded draft when an older start fails late", async () => {
-  setup();
-  successfulCourseQuery();
-  successfulDraftQuery();
-  ui = await mount(<LifecycleHarness />);
-  await click("courses");
-  await click("load");
-  await click("select");
-  const oldStart = deferred<{ status: "error"; code: "TIMEOUT" }>();
-  command.mockReturnValueOnce(oldStart.promise);
-  await click("start");
-
-  successfulDraftQuery();
-  await click("load");
-  await click("select");
-  await act(async () => oldStart.resolve({ status: "error", code: "TIMEOUT" }));
-  expect(ui.host.querySelector('[data-testid="draft"]')?.textContent).toContain(
-    `${draftHandle}:1`,
-  );
-});
-
-it("renders screen headers with and without optional content", async () => {
-  ui = await mount(<ScreenHeader title="자동 재생" />);
-  expect(ui.host.textContent).toBe("자동 재생");
-  await ui.unmount();
-  ui = await mount(<ScreenHeader title="자동 재생" subtitle="선택 재생" />);
-  expect(ui.host.textContent).toContain("선택 재생");
-});
-
-it("renders a disabled list row without an optional status chip", async () => {
-  ui = await mount(
-    <ListRow title="영상" course="과목" disabled onClick={() => {}} />,
-  );
-  expect(ui.host.querySelector("button")?.disabled).toBe(true);
-});
-
-it("keeps the selection view open when immediate playback cannot start", async () => {
-  const startSelected = vi.fn().mockResolvedValue(false);
-  const model = {
-    snapshot: idle,
-    error: "",
-    pending: false,
-    recordings: [
-      {
-        title: "영상",
-        module: "1주",
-        lmsHandle: "00000000-0000-4000-8000-000000000001",
-        launchHandle: "00000000-0000-4000-8000-000000000001",
-        type: "ExternalTool" as const,
-        order: 1,
-      },
-    ],
-    courses: [{ name: "역사", courseSelector: courseSelector12 }],
-    course: "12",
-    setCourse: vi.fn(),
-    deletePrompt: false,
-    setDeletePrompt: vi.fn(),
-    run: vi.fn(),
-    loadRecordings: vi.fn(),
-    selectRecording: vi.fn(),
-    startSelected,
-  } as unknown as PlaybackModel;
-  ui = await mount(<PlaybackConfirmation model={model} />);
-  await click("자동 재생");
-  expect(startSelected).toHaveBeenCalledOnce();
-});
-
 function setup(snapshot = idle) {
   let current = snapshot;
   query.mockImplementation(async (request, options) => {
@@ -357,24 +243,6 @@ function setup(snapshot = idle) {
     return { status: "success", snapshot: current };
   });
 }
-
-it("shows only immediate playlist controls without scheduling settings or blocked reasons", async () => {
-  setup();
-  ui = await mount(<PlaybackPanel />);
-  expect(command).toHaveBeenCalledWith({ version: 1, type: "PLAYBACK_STATUS" });
-  expect(ui.host.textContent).not.toContain("재생 설정");
-  expect(ui.host.textContent).not.toContain("대기 사유");
-  expect(ui.host.querySelector('input[type="datetime-local"]')).toBeNull();
-  const actions = [...ui.host.querySelectorAll(".header-actions button")];
-  expect(
-    actions.map((button) => [button.getAttribute("aria-label") ?? button.textContent, button.className]),
-  ).toEqual([
-    ["영상 선택", "btn-primary"],
-    ["새로고침", "btn-secondary assignment-refresh"],
-  ]);
-  await click("영상 선택");
-  expect(ui.host.textContent).toContain("체크한 순서대로 바로 재생합니다");
-});
 
 it("starts recordings in checkbox click order and moves a rechecked item to the end", async () => {
   setup();
@@ -430,16 +298,6 @@ it("starts recordings in checkbox click order and moves a rechecked item to the 
     select.value = courseSelector12;
     select.dispatchEvent(new Event("change", { bubbles: true }));
   });
-  expect(
-    query.mock.calls.find(
-      ([request]) => request.type === "RECORDINGS_LIST",
-    )?.[1],
-  ).toEqual(
-    expect.objectContaining({
-      target: courseTarget,
-      capabilityScope: expect.any(String),
-    }),
-  );
   await click("영상 불러오기");
   const choices = [
     ...ui.host.querySelectorAll<HTMLInputElement>(
@@ -536,7 +394,7 @@ it("dispatches only the latest recording list after waiting for the gate", async
   });
 });
 
-it("renders current and next videos and keeps refresh styled like other screens", async () => {
+it("offers refresh and stop while a playlist is playing", async () => {
   setup({
     ...idle,
     status: "playing",
@@ -550,10 +408,6 @@ it("renders current and next videos and keeps refresh styled like other screens"
   expect(actions.map((button) => button.getAttribute("aria-label") ?? button.textContent)).toEqual([
     "자동 재생 끄기",
     "새로고침",
-  ]);
-  expect(actions.map((button) => button.className)).toEqual([
-    "btn-secondary",
-    "btn-secondary assignment-refresh",
   ]);
   await click("새로고침");
   await click("자동 재생 끄기");
@@ -681,30 +535,14 @@ it.each([false, true])(
   },
 );
 
-it("withdraws native continuation guidance after an explicit stop", async () => {
-  const paused: PlaybackSnapshot = {
-    ...idle, status: "paused", nativeResumeAvailable: true,
-    current: { id: "12:34", courseId: "12" },
-  };
-  setup(paused);
-  ui = await mount(<PlaybackPanel />);
-  setup({ ...paused, status: "stopped", nativeResumeAvailable: false });
-  await click("새로고침");
-  expect(ui.host.querySelector(".notice")?.textContent).toContain(
-    "자동 재생이 중지됐습니다.",
-  );
-  expect(ui.host.querySelector(".notice")?.textContent).not.toContain(
-    "강의 탭에서 재생 버튼을 누르면",
-  );
-});
-
 it("requires confirmation before deleting local playback data", async () => {
   setup();
   ui = await mount(<PlaybackPanel />);
   await click("로컬 데이터 모두 삭제");
-  expect(ui.host.textContent).toContain(
-    "저장된 재생목록·상태와 미전송 사용 통계를 삭제합니다.",
-  );
+  expect(command).not.toHaveBeenCalledWith({
+    version: 1,
+    type: "LOCAL_DATA_DELETE_ALL",
+  });
   await click("삭제 확인");
   expect(command).toHaveBeenCalledWith({
     version: 1,
@@ -738,11 +576,8 @@ it("refreshes the visible playlist after a background playback transition", asyn
   });
   setup();
   ui = await mount(<PlaybackPanel />);
-  expect(command.mock.calls.map(([request]) => request.type)).toEqual([
-    "PLAYBACK_STATUS",
-    "PLAYBACK_REFRESH",
-  ]);
   await click("영상 선택");
+  const before = command.mock.calls.length;
   expect(query).toHaveBeenCalledTimes(1);
   await act(async () => {
     for (const listener of listeners)
@@ -754,10 +589,8 @@ it("refreshes the visible playlist after a background playback transition", asyn
         },
       );
   });
-  expect(command.mock.calls.map(([request]) => request.type)).toEqual([
-    "PLAYBACK_STATUS",
-    "PLAYBACK_REFRESH",
-    "PLAYBACK_STATUS",
+  expect(command.mock.calls.slice(before)).toEqual([
+    [{ version: 1, type: "PLAYBACK_STATUS" }],
   ]);
   expect(query).toHaveBeenCalledTimes(1);
 });

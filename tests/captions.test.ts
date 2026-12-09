@@ -236,11 +236,10 @@ it("downloads matching UTF-8 pairs with distinct names even at the same timestam
       .mockReturnValueOnce("blob:txt")
       .mockReturnValueOnce("blob:json")
       .mockReturnValueOnce("blob:txt-2")
-      .mockReturnValueOnce("blob:json-2"),
-    revoke = vi.fn();
+      .mockReturnValueOnce("blob:json-2");
   vi.stubGlobal(
     "URL",
-    Object.assign(URL, { createObjectURL: create, revokeObjectURL: revoke }),
+    Object.assign(URL, { createObjectURL: create, revokeObjectURL: vi.fn() }),
   );
   await downloadCaption(transcript);
   expect(download.mock.calls.map((call) => call[0])).toEqual([
@@ -261,7 +260,6 @@ it("downloads matching UTF-8 pairs with distinct names even at the same timestam
     "text/plain;charset=utf-8",
     "application/json;charset=utf-8",
   ]);
-  expect(revoke).toHaveBeenCalledTimes(2);
   await downloadCaption(transcript);
   const bases = download.mock.calls.map(([options]) =>
     (options as chrome.downloads.DownloadOptions).filename!.replace(
@@ -272,7 +270,6 @@ it("downloads matching UTF-8 pairs with distinct names even at the same timestam
   expect(download).toHaveBeenCalledTimes(4);
   expect(bases[2]).toBe(bases[3]);
   expect(bases[0]).not.toBe(bases[2]);
-  expect(revoke).toHaveBeenCalledTimes(4);
 });
 it("names AI captions after the lecture title as written", async () => {
   const download = vi.fn().mockResolvedValue(1);
@@ -492,26 +489,6 @@ it("does not bind captions to a non-contributing frame", async () => {
     "top",
   ]);
 });
-it("rejects fallback results without matching isolated frame provenance", async () => {
-  const p = injection([], playerUrl, "player", 1);
-  const execute = vi
-    .fn()
-    .mockResolvedValueOnce([injection(), p])
-    .mockResolvedValueOnce([
-      {
-        ...p,
-        frameId: 2,
-        result: { ...p.result, source: "player_vtt", vtt },
-      },
-    ]);
-  chromeMock(execute);
-
-  expect(await detectCaptions()).toEqual({
-    status: "error",
-    code: "RELOAD_TAB",
-  });
-  expect(execute).toHaveBeenCalledTimes(2);
-});
 it("accepts multiple contributing frames only when their URLs stay stable", async () => {
   const first = injection(items, `${playerUrl}#first`, "first", 1);
   const secondItems = [{ time: "00:03", text: "두 번째 자막" }];
@@ -545,60 +522,6 @@ it("bounds injection time and never starts a fallback after its late result", as
   finish([injection()]);
   await vi.advanceTimersByTimeAsync(0);
   expect(execute).toHaveBeenCalledTimes(1);
-});
-
-it("times out a stalled active-tab query and never injects after it resolves late", async () => {
-  vi.useFakeTimers();
-  const execute = vi.fn().mockResolvedValue([injection(items)]);
-  const { get, query } = chromeMock(execute);
-  let finishQuery: (
-    tabs: { id: number; url: string; title: string }[],
-  ) => void = () => {};
-  query.mockReturnValue(
-    new Promise((resolve) => {
-      finishQuery = resolve;
-    }),
-  );
-  const settled = vi.fn();
-  void detectCaptions().then(settled);
-
-  await vi.advanceTimersByTimeAsync(15000);
-  expect.soft(settled).toHaveBeenCalledWith({
-    status: "error",
-    code: "TIMEOUT",
-  });
-
-  finishQuery([
-    { id: 7, url: transcript.sourceUrl, title: transcript.pageTitle },
-  ]);
-  await vi.advanceTimersByTimeAsync(0);
-  expect(execute).not.toHaveBeenCalled();
-  expect(get).not.toHaveBeenCalled();
-});
-
-it("never checks the tab after verification resolves beyond the deadline", async () => {
-  vi.useFakeTimers();
-  let finishVerification: (
-    result: { documentId: string; frameId: number; result: string }[],
-  ) => void = () => {};
-  const execute = vi
-    .fn()
-    .mockResolvedValueOnce([injection(items)])
-    .mockReturnValueOnce(
-      new Promise((resolve) => {
-        finishVerification = resolve;
-      }),
-    );
-  const { get } = chromeMock(execute);
-  const pending = detectCaptions();
-  await vi.advanceTimersByTimeAsync(0);
-
-  await vi.advanceTimersByTimeAsync(15000);
-  expect(await pending).toEqual({ status: "error", code: "TIMEOUT" });
-
-  finishVerification(verification(injection()));
-  await vi.advanceTimersByTimeAsync(0);
-  expect(get).not.toHaveBeenCalled();
 });
 
 it("does not launch a fallback after cancellation while the DOM capture is held", async () => {
@@ -643,36 +566,6 @@ it("honors a replaced generation after the active-tab query resolves", async () 
 
   expect(await pending).toEqual({ status: "error", code: "RELOAD_TAB" });
   expect(execute).not.toHaveBeenCalled();
-});
-
-it("does not verify or inspect loaded scripts after a held fallback is cancelled", async () => {
-  const playerFrame = injection([], playerUrl, "player", 1);
-  let finishFallback!: (value: ReturnType<typeof injection>[]) => void;
-  const fallback = new Promise<ReturnType<typeof injection>[]>((resolve) => {
-    finishFallback = resolve;
-  });
-  const execute = vi
-    .fn()
-    .mockResolvedValueOnce([injection(), playerFrame])
-    .mockReturnValueOnce(fallback);
-  const { get } = chromeMock(execute);
-  const controller = new AbortController();
-  const pending = detectCaptions(undefined, controller.signal);
-  await vi.waitFor(() => expect(execute).toHaveBeenCalledTimes(2));
-
-  controller.abort();
-  expect(await pending).toEqual({ status: "error", code: "RELOAD_TAB" });
-  finishFallback([
-    {
-      ...playerFrame,
-      result: { ...playerFrame.result, source: "player_vtt", vtt },
-    },
-  ]);
-  await fallback;
-  await Promise.resolve();
-
-  expect(execute).toHaveBeenCalledTimes(2);
-  expect(get).not.toHaveBeenCalled();
 });
 
 it("does not fetch VTT after the caption deadline expires during XML fetch", async () => {

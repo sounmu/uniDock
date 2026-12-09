@@ -126,12 +126,6 @@ it("collects weekly files and paginated board/announcement attachments without e
 
 it("publishes no partial weekly results when board pagination fails", async () => {
   const catalog = new NavigationCatalog();
-  const publish = catalog.replaceDocuments.bind(catalog);
-  let published = false;
-  catalog.replaceDocuments = (...args) => {
-    published = true;
-    return publish(...args);
-  };
   const fetcher: typeof fetch = async (input) => {
     const url = new URL(String(input));
     if (url.pathname === "/api/v1/courses")
@@ -154,7 +148,7 @@ it("publishes no partial weekly results when board pagination fails", async () =
     status: "error",
     code: "POLICY",
   });
-  expect(published).toBe(false);
+  expect(catalog.size()).toBe(0);
   catalog.clear();
 });
 

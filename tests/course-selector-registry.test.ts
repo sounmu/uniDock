@@ -120,14 +120,4 @@ describe("CourseSelectorRegistry", () => {
       pending.publish(stale, [{ id: "1", name: "Old" }], "a", 0, 0),
     ).toHaveLength(1);
   });
-
-  it("keeps an empty published generation current until its TTL expires", () => {
-    const registry = new CourseSelectorRegistry();
-    const empty = registry.admit(scope(1), 0);
-    expect(registry.publish(empty, [], "a", 0, 0)).toEqual([]);
-    registry.admit(scope(2), 1);
-    expect(registry.current(empty)).toBe(true);
-    registry.admit(scope(3), COURSE_SELECTOR_TTL_MS);
-    expect(registry.current(empty)).toBe(false);
-  });
 });

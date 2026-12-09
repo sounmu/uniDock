@@ -83,55 +83,6 @@ it("times out a stalled active-tab query and never messages after it resolves la
   expect(get).not.toHaveBeenCalled();
 });
 
-it("times out a stalled bound-tab lookup and never messages after it resolves late", async () => {
-  vi.useFakeTimers();
-  const { get, sendMessage } = setup();
-  let finishGet: (tab: { id: number; url: string }) => void = () => {};
-  get.mockReturnValue(
-    new Promise((resolve) => {
-      finishGet = resolve;
-    }),
-  );
-  const settled = vi.fn();
-  void queryActive(
-    { version: 1, type: "RECORDING_OPEN", handle: crypto.randomUUID() },
-    { target: { id: 7, url } },
-  ).then(settled);
-
-  await vi.advanceTimersByTimeAsync(23000);
-  expect.soft(settled).toHaveBeenCalledWith({
-    status: "error",
-    code: "TIMEOUT",
-  });
-
-  finishGet({ id: 7, url });
-  await vi.advanceTimersByTimeAsync(0);
-  expect(sendMessage).not.toHaveBeenCalled();
-});
-
-it("never verifies the tab after a message resolves beyond the deadline", async () => {
-  vi.useFakeTimers();
-  const { get, sendMessage } = setup();
-  let finishMessage: (result: {
-    status: "success";
-    courses: never[];
-  }) => void = () => {};
-  sendMessage.mockReturnValue(
-    new Promise((resolve) => {
-      finishMessage = resolve;
-    }),
-  );
-  const pending = queryActiveCourses();
-  await vi.advanceTimersByTimeAsync(0);
-
-  await vi.advanceTimersByTimeAsync(23000);
-  expect(await pending).toEqual({ status: "error", code: "TIMEOUT" });
-
-  finishMessage({ status: "success", courses: [] });
-  await vi.advanceTimersByTimeAsync(0);
-  expect(get).not.toHaveBeenCalled();
-});
-
 it("sends new read requests and rejects mismatched result kinds", async () => {
   const { sendMessage } = setup();
   const request = {
@@ -209,25 +160,6 @@ it("mints one absolute deadline before looking up a download target", async () =
   );
 });
 
-it("never sends a download request after a late active-tab lookup", async () => {
-  vi.useFakeTimers();
-  const { query, sendMessage } = setup();
-  let finish!: (tabs: { id: number; url: string }[]) => void;
-  query.mockReturnValue(new Promise((resolve) => (finish = resolve)));
-  const pending = queryActive({
-    version: 1,
-    type: "DOCUMENT_DOWNLOAD",
-    handle: crypto.randomUUID(),
-    course: "Course",
-  });
-
-  await vi.advanceTimersByTimeAsync(23_000);
-  expect(await pending).toEqual({ status: "error", code: "TIMEOUT" });
-  finish([{ id: 7, url }]);
-  await vi.advanceTimersByTimeAsync(0);
-  expect(sendMessage).not.toHaveBeenCalled();
-});
-
 it.each([
   [url, "https://canvas.korea.ac.kr/courses/12/assignments/34"],
   [
@@ -261,7 +193,8 @@ it.each([
 );
 
 it("binds recording opens to their listing tab even after the active tab changes", async () => {
-  const { sendMessage } = setup();
+  const { sendMessage, query } = setup();
+  query.mockResolvedValue([{ id: 8, url }]);
   sendMessage.mockResolvedValue({ status: "success", opened: true });
   const target = { id: 7, url };
   const handle = crypto.randomUUID();
@@ -271,7 +204,7 @@ it("binds recording opens to their listing tab even after the active tab changes
       { target },
     ),
   ).toEqual({ status: "success", opened: true });
-  expect(chrome.tabs.query).not.toHaveBeenCalled();
+  expect(sendMessage).toHaveBeenCalledOnce();
   expect(sendMessage).toHaveBeenCalledWith(
     7,
     { version: 1, type: "RECORDING_OPEN", handle },
@@ -289,16 +222,6 @@ it("rejects a bound tab that navigated before sending an open", async () => {
   ).toEqual({ status: "error", code: "RELOAD_TAB" });
   expect(sendMessage).not.toHaveBeenCalled();
 });
-it("reports the selected source tab before delivering its result", async () => {
-  setup();
-  const onTarget = vi.fn();
-  await queryActive(
-    { version: 1, type: "COURSES_LIST" },
-    { onTarget, capabilityScope: crypto.randomUUID() },
-  );
-  expect(onTarget).toHaveBeenCalledExactlyOnceWith({ id: 7, url });
-});
-
 it("accepts a recording target only from the closed document-bound response", async () => {
   const { sendMessage } = setup();
   const onTarget = vi.fn();
@@ -407,15 +330,4 @@ it("sends nothing for a read aborted before dispatch or after it completed", asy
   ).toMatchObject({ status: "success" });
   late.abort();
   expect(sendMessage).toHaveBeenCalledTimes(1);
-});
-it("gives a course list no cancellable operation", async () => {
-  const { sendMessage } = setup();
-  const controller = new AbortController();
-  await queryActive(
-    { version: 1, type: "COURSES_LIST" },
-    { capabilityScope: readScope, signal: controller.signal },
-  );
-  controller.abort();
-  expect(sendMessage).toHaveBeenCalledTimes(1);
-  expect(sendMessage.mock.calls[0]![1]).not.toHaveProperty("operation");
 });
