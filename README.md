@@ -235,8 +235,6 @@ npm run contract:check    # 선택적 개발 검증: Python 3.10+ 및 읽기 전
 npm run contract:refresh  # 참조 변경을 검토한 뒤 golden 갱신
 ```
 
-`scripts/generate_caption_contract.py`는 공개 `captions.py`, `live.py`, `test_provider_cli_core.py`에서 단일/다국어 자막 fixture와 순수 변환 함수를 읽어 `tests/fixtures/python-captions.json`을 만듭니다. 한국어 선택과 TXT 결과도 Python과 비교합니다.
-
 `contract:check`는 현재 Python 소스에서 재계산한 결과와 golden이 정확히 같은지 확인하고, 차이가 있으면 실패합니다. 참조 경로가 다르면 `python3 -B scripts/generate_contract.py --check /path/to/ku-lms-cli`로 실행할 수 있습니다. Python은 개발용 golden 생성에만 사용하며 확장 런타임/빌드에는 포함되지 않습니다. 일반 단위 테스트는 참조 저장소 없이 실행됩니다.
 
 공개 정상 fixture 결과는 Python과 동일합니다. 민감정보가 텍스트에 섞인 응답은 확장의 더 엄격한 redaction을 적용하므로 의도적으로 원문과 다릅니다. 모든 Python 입력 타입/ISO 표기 변형에 대한 완전한 호환을 주장하지 않으며 Canvas의 ISO 날짜 형식을 지원합니다.

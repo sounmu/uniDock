@@ -10,7 +10,6 @@ Earned its file: score ~10.5 (15 files, 86 exports, densest module in `src/`, 20
 | Detect captions for a lecture | `service.ts` `detectCaptions` | orchestrates `extract.ts` + `transcript.ts`; re-verifies contributing documents still exist |
 | In-frame extraction | `extract.ts` `collectCaptionSources` | serialized by `chrome.scripting` into each permitted frame; DOM pass first, KU VTT pass only if DOM is empty |
 | VTT / media-script / server segment parsing | `transcript.ts` | `parseVtt`, `parseMediaScript`, `projectServerSegments`, `formatTime` |
-| Caption text cleanup | `normalize.ts` | `normalizeCaptions`, `safeCaptionText` (uses `security/redaction`) |
 | Export / download a transcript | `download.ts` | `exportTranscript`, `downloadCaption`, `captionFileTitle` |
 | Locate the KU media file | `media-source.ts` | `requestCaptionMediaAccess`, `readPlayerMedia`, `identifyMedia`, `MediaSourceError` |
 | Referer for CDN fetch | `referer-rule.ts` `withCaptionMediaRule`, `CaptionMediaRules` | session DNR rule scoped to one media URL. The document asks for it over the work port (`CaptionRuleChannel`); the worker's `CaptionMediaRules` is the only DNR caller, clears the rules when the port drops and sweeps orphans `CAPTION_RULE_SWEEP_GRACE_MS` after a boot |
@@ -22,7 +21,7 @@ Earned its file: score ~10.5 (15 files, 86 exports, densest module in `src/`, 20
 | MP4 audio extraction | `mp4-audio.ts` (`audioLayout`, `topLevelBox`), `audio-extract.ts` (`extractAudio`, `AudioExtractError`) | only module using the `mp4box` dependency |
 | Caption server HTTP | `server-http.ts` | `serverFetch`, `readJson`, `CaptionServerError`, `SERVER_CODES`; base from `__UNIDOCK_CAPTION_SERVER__` |
 | Job API | `job-client.ts` | `createJob`, `uploadAudio` (`UPLOAD_CHUNK_BYTES`), `getJob`, `cancelJob`, `getTranscript`, `deleteTranscript`, `getAccount` |
-| Job lifecycle rules | `job-state.ts` | `JobPhase`, `canTransition`, `isTerminal`, `serverPhase` |
+| Job lifecycle rules | `job-state.ts` | `JobPhase`, `isTerminal`, `serverPhase` (server `JobState` -> `JobPhase`) |
 | Follow accepted jobs (worker) | `job-monitor.ts` `CaptionJobMonitor` | several jobs at once (one per lecture key); panel port `CAPTION_JOB_PORT` open only while following; each port gets only its tracked jobs' changed snapshots; per-job poll cadence `CAPTION_POLL_MS`; alarm `CAPTION_JOB_ALARM` exists only while a job is followed |
 | Resume in-flight jobs | `job-record.ts` | `loadActiveJobs`/`saveActiveJob`/`clearActiveJob(jobId)`: a list of at most `MAX_ACTIVE_JOBS`, edited under a Web Lock; a legacy single record reads as a list of one; `captionJobKey` |
 | Server auth/session | `../caption-server-settings.ts` | lives in root; `authorizedFetch` is what `job-client.ts` calls |
