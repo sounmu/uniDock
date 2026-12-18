@@ -1,3 +1,5 @@
+import type { JobState } from "./job-client";
+
 export type JobPhase =
   | "idle"
   | "identifying"
@@ -25,11 +27,7 @@ export function isTerminal(phase: JobPhase): boolean {
   return NEXT[phase].length === 0;
 }
 
-export function canTransition(from: JobPhase, to: JobPhase): boolean {
-  return NEXT[from].includes(to);
-}
-
-const SERVER_PHASE: Record<string, JobPhase> = {
+const SERVER_PHASE: Record<JobState, JobPhase> = {
   awaiting_upload: "uploading",
   queued: "queued",
   running: "running",
@@ -38,6 +36,6 @@ const SERVER_PHASE: Record<string, JobPhase> = {
   cancelled: "cancelled",
 };
 
-export function serverPhase(state: string): JobPhase | null {
-  return SERVER_PHASE[state] ?? null;
+export function serverPhase(state: JobState): JobPhase {
+  return SERVER_PHASE[state];
 }
