@@ -347,7 +347,6 @@ export class CaptionJobMonitor {
       const status = await getJob(job.jobId, signal);
       if (!live()) return;
       const next = serverPhase(status.state);
-      if (!next) return this.finish(job, run, { phase: "failed", errorCode: "RESPONSE" });
       const workerOffline =
         next === "queued" &&
         (await getWorkerStatus(signal).catch(() => "online" as const)) === "offline";
