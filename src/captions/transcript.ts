@@ -42,10 +42,17 @@ export function formatTime(raw: string): string {
   const hours = Number(match[1] ?? 0);
   return `${hours ? `${String(hours).padStart(2, "0")}:` : ""}${match[2]}:${match[3]}`;
 }
+/**
+ * Drop tags in linear time. A `<` with no `>` after it makes the pattern rescan
+ * to the end from every `<`, so only the part up to the last `>` is matched.
+ */
+function stripTags(raw: string): string {
+  const spaced = raw.replace(/<br\s*(?:\/\s*)?>/gi, " ");
+  const end = spaced.lastIndexOf(">") + 1;
+  return spaced.slice(0, end).replace(/<[^>]*>/g, "") + spaced.slice(end);
+}
 export function cleanText(raw: string): string {
-  return raw
-    .replace(/<br\s*\/?\s*>/gi, " ")
-    .replace(/<[^>]*>/g, "")
+  return stripTags(raw)
     .replace(/&(?:amp|lt|gt|quot|apos|nbsp|#\d+|#x[0-9a-f]+);/gi, (entity) => {
       const code = entity.slice(1, -1).toLowerCase();
       if (code.startsWith("#")) {
