@@ -755,3 +755,26 @@ it("preserves original script clock times and bilingual lines without treating t
   ]);
   expect(() => parseMediaScript("<html>오류</html>")).toThrow();
 });
+
+it.each([
+  ["a<b>bold</b> c<br/>d<BR >e", "abold c d e"],
+  ["1 < 2 &lt;b&gt;", "1 < 2 <b>"],
+  ["a <b>x</b> < y", "a x < y"],
+  ["a << b > c", "a c"],
+  ["a <b", "a <b"],
+])("strips only complete tags from %s", async (raw, expected) => {
+  const { cleanText } = await import("../src/captions/transcript");
+  expect(cleanText(raw)).toBe(expected);
+});
+
+it.each(["<", "<br", "<br ", "<br/"])(
+  "cleans a maximum-size run of unclosed %s in linear time",
+  async (unit) => {
+    const { cleanText } = await import("../src/captions/transcript");
+    const raw = unit.repeat(Math.floor(1_000_000 / unit.length));
+    const start = performance.now();
+    cleanText(raw);
+    // Quadratic matching takes minutes at this size.
+    expect(performance.now() - start).toBeLessThan(2000);
+  },
+);

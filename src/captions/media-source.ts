@@ -141,14 +141,20 @@ export async function identifyMedia(tabId?: number): Promise<MediaSource> {
   }
   for (const entry of results) {
     const found = entry.result;
-    if (found && allowedCaptionMediaUrl(found.mediaUrl))
+    // MAIN is page-controlled: only the URL is checked, so the content id comes
+    // from that URL (/contents7/kruniv1001/<id>/...), not from the page's copy.
+    if (found && allowedCaptionMediaUrl(found.mediaUrl)) {
+      const { mediaUrl, durationS } = found;
       return {
-        ...found,
+        mediaUrl,
+        durationS: Number.isFinite(durationS) && durationS > 0 ? durationS : 0,
+        contentId: new URL(mediaUrl).pathname.split("/")[3]!,
         title: tab.title ?? "",
         tabId: tab.id,
         windowId: tab.windowId,
         documentId: entry.documentId,
       };
+    }
   }
   throw new MediaSourceError("UNSUPPORTED_MEDIA");
 }

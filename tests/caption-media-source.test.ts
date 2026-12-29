@@ -83,13 +83,13 @@ it("answers only from the KU player document", () => {
   }
 });
 
-function stubTab(url: string) {
+function stubTab(url: string, player: unknown = { mediaUrl: good, durationS: 60, contentId: "0123456789abc" }) {
   const executeScript = vi.fn(async () => [
     { frameId: 0, documentId: "top", result: null },
     {
       frameId: 3,
       documentId: "player",
-      result: { mediaUrl: good, durationS: 60, contentId: "0123456789abc" },
+      result: player,
     },
   ]);
   vi.stubGlobal("chrome", {
@@ -123,4 +123,22 @@ it("asks for the lecture tab on any other site", async () => {
   const executeScript = stubTab("https://example.com/em/lecture");
   await expect(identifyMedia()).rejects.toMatchObject({ code: "ACTIVATE_TAB" });
   expect(executeScript).not.toHaveBeenCalled();
+});
+
+it("does not trust the page's content id, duration or extra fields", async () => {
+  stubTab("https://kucom.korea.ac.kr/em/lecture", {
+    mediaUrl: good,
+    durationS: "60",
+    contentId: "fffffffffffff",
+    extra: "x",
+  });
+  await expect(identifyMedia()).resolves.toEqual({
+    mediaUrl: good,
+    durationS: 0,
+    contentId: "0123456789abc",
+    title: "3주차 강의",
+    tabId: 7,
+    windowId: 1,
+    documentId: "player",
+  });
 });
