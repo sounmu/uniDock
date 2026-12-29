@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.2 - 2026-12-30
+
+- Strip caption tags in linear time, so a malformed caption file with many
+  unclosed tags no longer freezes the panel. Normal captions read the same.
+- Take the lecture content id from the validated media URL instead of the
+  player page's own copy, ignore an invalid duration and drop other fields.
+
 ## 0.8.1 - 2026-11-28
 
 - Clear stale caption progress on LMS pages when a background restart finds
